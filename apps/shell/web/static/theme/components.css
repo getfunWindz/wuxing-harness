@@ -441,6 +441,24 @@
 .mode-opt:hover { background: var(--panel-2); }
 .mode-opt.on { background: var(--accent-soft); }
 .mode-opt-desc { color: var(--muted); font-size: 11px; }
+.mode-sep { height: 1px; background: var(--border-2); margin: 4px 6px; }
+.mode-sub {
+  padding: 4px 10px 2px;
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+.mode-auto {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+.mode-auto:hover { background: var(--panel-2); border-radius: 8px; }
+.mode-auto input { accent-color: var(--accent); }
 
 /* —— 黄金期档位（批 2 · 设计 §6）：顶栏徽标 + 会话面板档位行 —— */
 .u-item .topbar-ctx-band {
@@ -1164,6 +1182,23 @@ a:focus-visible,
 }
 /* FSC 提示行 */
 .notice-row { color: var(--muted); font-size: 12.5px; }
+/* 4B-4/最后一轮：可展开提示行（默认收起，节省空间） */
+.notice-fold { grid-column: 1 / -1; }
+button.notice-head {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  padding: 0; border: 0; background: none; text-align: left;
+  color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer;
+}
+button.notice-head::before { content: "▸"; font-size: 10px; opacity: 0.7; }
+.notice-fold.open button.notice-head::before { content: "▾"; }
+button.notice-head:hover { color: var(--text); }
+.notice-body {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 4px 0 4px 16px; font-size: 12px;
+}
+.notice-detail-row { display: flex; gap: 8px; color: var(--muted); }
+.notice-detail-label { flex: 0 0 auto; min-width: 68px; opacity: 0.75; }
+.notice-detail-value { color: var(--text); overflow-wrap: anywhere; }
 /* 报告内嵌排版（M7 挂账 C；旧壳 report-md 取值原样） */
 .report-md {
   padding: 10px 0;
@@ -1259,6 +1294,38 @@ a:focus-visible,
   gap: 12px;
   padding: 0 0 12px;
 }
+/* 2026-11-14：时间线（思维阶段卡 + 单元卡按事件顺序交错） */
+.stream-timeline { display: flex; flex-direction: column; gap: 10px; }
+.stage-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel-2);
+  overflow: hidden;
+}
+.stage-head {
+  width: 100%;
+  text-align: left;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12.5px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stage-head::before { content: "▸ "; color: var(--faint); }
+.stage-card.open .stage-head::before { content: "▾ "; }
+.stage-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 10px 10px;
+}
+.stage-body .think-block { border-left: 2px solid var(--border); padding-left: 8px; }
+.chat-bubble .history-stage { margin-bottom: 6px; }
+
 .frag-chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .frag-chip {
   display: inline-flex; align-items: center; gap: 6px;
@@ -1795,14 +1862,16 @@ a:focus-visible,
 /* Wave-2 T7：fold 折叠原语（grid-rows 0fr↔1fr 动画 + aria 双轨——全壳折叠统一） */
 .fold { display: block; }
 .fold .fold-head { cursor: pointer; }
-.fold .fold-body {
+/* 2026-12-08：折叠规则只作用于「直接」fold-body——否则外层过程组 open 会把
+   内层阶段卡/思维块一并撑开（嵌套折叠空间错乱的根因）。 */
+.fold > .fold-body {
   display: grid;
   grid-template-rows: minmax(0, 0fr);   /* 2026-10-16：min 轨道为 0——子元素 padding/border 不得形成最小轨道（折叠残影） */
   transition: grid-template-rows var(--motion-structural);
   overflow: hidden;                      /* 子元素 border-box 下限溢出部分裁掉（视觉真折叠） */
 }
-.fold .fold-body > * { overflow: hidden; min-height: 0; }
-.fold.open .fold-body { grid-template-rows: minmax(0, 1fr); }
+.fold > .fold-body > * { overflow: hidden; min-height: 0; }
+.fold.open > .fold-body { grid-template-rows: minmax(0, 1fr); }
 
 /* ---------- 移动触控目标（O5 T4-A：≥44px——抽样：新建会话/发送） ---------- */
 @media (max-width: 768px) {
@@ -1811,3 +1880,26 @@ a:focus-visible,
     min-width: 44px;
   }
 }
+
+
+/* ============ 2026-12-08：思考链内部滚动 + 折叠卡片空间 ============ */
+.think-body {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.think-block.open > .fold-body > .think-body,
+.stage-card.open > .fold-body > .stage-body {
+  max-height: min(46vh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.stage-card:not(.open) > .fold-body > .stage-body {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+/* 确认卡正文限高：长四要素/影响清单内部滚动，卡片头动作始终可达 */
+.confirm-card .card-body { max-height: min(52vh, 460px); overflow-y: auto; }

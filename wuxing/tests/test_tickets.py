@@ -180,3 +180,33 @@ def test_to_fragments_marks_dependent_exec_require_ok_deps(tmp_path):
     assert by["F-T2"].get("require_ok_deps") is True
     assert not by["F-T1"].get("require_ok_deps")
     assert not by["F-T2-v"].get("require_ok_deps")
+
+
+def test_claim_mismatches_other_unclaimed_unknown_and_terminal(tmp_path):
+    """账本·claim 交叉校验：他人认领/空认领/未知/终态豁免。"""
+    from wuxing.tickets import claim, claim_mismatches, create, update
+
+    t1 = create(tmp_path, title="A")
+    t2 = create(tmp_path, title="B")
+    t3 = create(tmp_path, title="C")
+    # 空认领
+    assert claim_mismatches(tmp_path, [t1["id"]], "cli") == [
+        {"id": "T-1", "expected": "cli", "actual": "",
+         "reason": "unclaimed"}]
+    # 他人认领（陈旧认领=holder 与账本 owner 不同）
+    claim(tmp_path, t2["id"], by="old-session")
+    assert claim_mismatches(tmp_path, [t2["id"]], "cli") == [
+        {"id": "T-2", "expected": "cli", "actual": "old-session",
+         "reason": "claimed_by_other"}]
+    # 未知票据
+    assert claim_mismatches(tmp_path, ["T-99"], "cli") == [
+        {"id": "T-99", "expected": "cli", "actual": "",
+         "reason": "unknown"}]
+    # 终态豁免：done 自动释放 claim，不算冲突
+    update(tmp_path, t3["id"], {"status": "done"})
+    assert claim_mismatches(tmp_path, [t3["id"]], "cli") == []
+    # owner 匹配
+    claim(tmp_path, t1["id"], by="cli")
+    assert claim_mismatches(tmp_path, [t1["id"]], "cli") == []
+    # 空 ids
+    assert claim_mismatches(tmp_path, [], "cli") == []

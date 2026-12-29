@@ -102,3 +102,28 @@ def test_write_config_replace_keys(tmp_path, monkeypatch):
                     replace_keys=["context_tool_limits"])
     eff2 = cc.effective_config(None)
     assert eff2["values"]["context_tool_limits"] == {"bash": 3}
+
+
+def test_completion_gate_default_on_and_schema_declared():
+    """完成真实性门：默认开；schema 与 dataclass 双写（SSOT 约束）。"""
+    from wuxing.config import EngineConfig
+    from wuxing.config_schema import FIELD_SPECS
+    assert EngineConfig().completion_gate_enabled is True
+    spec = next(s for s in FIELD_SPECS
+                if s.name == "completion_gate_enabled")
+    assert spec.default is True
+
+
+def test_workspace_hygiene_defaults_and_schema_declared():
+    """P2-D：卫生开关默认（报告开/阻断关），schema 与 dataclass 双写。"""
+    from wuxing.config import EngineConfig
+    from wuxing.config_schema import FIELD_SPECS
+    cfg = EngineConfig()
+    assert cfg.workspace_hygiene_enabled is True
+    assert cfg.workspace_hygiene_block is False
+    spec = next(s for s in FIELD_SPECS
+                if s.name == "workspace_hygiene_enabled")
+    assert spec.default is True
+    spec2 = next(s for s in FIELD_SPECS
+                 if s.name == "workspace_hygiene_block")
+    assert spec2.default is False

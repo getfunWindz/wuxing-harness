@@ -140,3 +140,17 @@ def test_custom_bytes_stable_twice():
                                          custom=custom)) == \
         hash_sections(system_sections(EXECUTE_DOMAIN, [_Tool("bash")], True, 5,
                                       custom=custom))
+
+
+def test_prompt_text_has_no_markdown_bold():
+    """提示词注入不携带 Markdown 强调符号（省 token；glob 示例除外）。"""
+    from wuxing.prompt_builder import build_prompt, build_system_text
+
+    for domain in DEFAULT_DOMAINS.values():
+        text = build_system_text(domain, [_Tool("bash")], True, 5)
+        assert "**" not in text, domain.domain_id
+    verify = DEFAULT_DOMAINS["verify"]
+    prompt = build_prompt(
+        verify, {"goal": "g", "result": "r", "paths": "p", "task": "t"},
+        "t", [])
+    assert "**" not in prompt

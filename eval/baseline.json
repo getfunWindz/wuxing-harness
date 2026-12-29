@@ -12,13 +12,13 @@
       "done_rate": 1.0,
       "avg_steps_per_unit": 1.0,
       "tool_correctness": {
-        "ok": 13,
+        "ok": 17,
         "error": 0,
         "blocked": 0
       },
-      "tools_total": 13,
+      "tools_total": 17,
       "tool_error_rate": 0.0,
-      "retry_calls": 3,
+      "retry_calls": 6,
       "delegate_blocked": 0,
       "verdict_fails": 0,
       "cache_prefix_breaks": 0
@@ -28,7 +28,7 @@
       "avg_reply_hit_rate": 0.0,
       "avg_shape_hit_rate": 0.0
     },
-    "workdir": "C:\\Users\\GETFUN~1\\AppData\\Local\\Temp\\wuxing-eval-1gcec46q",
+    "workdir": "C:\\Users\\GETFUN~1\\AppData\\Local\\Temp\\wuxing-eval-8maooogy",
     "tasks": [
       {
         "id": "cal-T17",
@@ -37,16 +37,16 @@
         "metrics": {
           "task_status": "done",
           "unit_ok_rate": 1.0,
-          "llm_calls": 5,
+          "llm_calls": 6,
           "steps_per_unit": 1.0,
           "tool_correctness": {
-            "ok": 5,
+            "ok": 10,
             "error": 0,
             "blocked": 0
           },
-          "tools_total": 5,
+          "tools_total": 10,
           "tool_error_rate": 0.0,
-          "retry_calls": 3,
+          "retry_calls": 6,
           "delegate_blocked": 0,
           "verdict_fails": 0,
           "cache_prefix_breaks": 0,
@@ -74,14 +74,14 @@
         "metrics": {
           "task_status": "done",
           "unit_ok_rate": 1.0,
-          "llm_calls": 2,
+          "llm_calls": 1,
           "steps_per_unit": 1.0,
           "tool_correctness": {
-            "ok": 2,
+            "ok": 1,
             "error": 0,
             "blocked": 0
           },
-          "tools_total": 2,
+          "tools_total": 1,
           "tool_error_rate": 0.0,
           "retry_calls": 0,
           "delegate_blocked": 0,
@@ -111,14 +111,14 @@
         "metrics": {
           "task_status": "done",
           "unit_ok_rate": 1.0,
-          "llm_calls": 2,
+          "llm_calls": 3,
           "steps_per_unit": 1.0,
           "tool_correctness": {
-            "ok": 2,
+            "ok": 3,
             "error": 0,
             "blocked": 0
           },
-          "tools_total": 2,
+          "tools_total": 3,
           "tool_error_rate": 0.0,
           "retry_calls": 0,
           "delegate_blocked": 0,
@@ -148,14 +148,14 @@
         "metrics": {
           "task_status": "done",
           "unit_ok_rate": 1.0,
-          "llm_calls": 2,
+          "llm_calls": 1,
           "steps_per_unit": 1.0,
           "tool_correctness": {
-            "ok": 2,
+            "ok": 1,
             "error": 0,
             "blocked": 0
           },
-          "tools_total": 2,
+          "tools_total": 1,
           "tool_error_rate": 0.0,
           "retry_calls": 0,
           "delegate_blocked": 0,
@@ -216,6 +216,5 @@
         }
       }
     ]
-  },
-  "note": "2026-09-26 更新：REAL-3 路由细化（构造测试/样例资产 → execute；形状提示词节点单一职责）——retry_calls 2→3，其余指标不变（done_rate 1.0 / tools 13 / error 0 / verdict 0）。前注（2026-09-12）：语义缓存实质差异守卫生效后 avg_steps_per_unit 0.92→1.0（修正性）。"
+  }
 }

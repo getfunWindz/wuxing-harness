@@ -11,6 +11,7 @@ from wuxing.shell.web import native_dialog, session_titles
 from wuxing.shell.web.api_routes import browser_api as _browser
 from wuxing.shell.web.api_routes import config_api as _config
 from wuxing.shell.web.api_routes import context as _context
+from wuxing.shell.web.api_routes import dag as _dag
 from wuxing.shell.web.api_routes import dialog as _dialog
 from wuxing.shell.web.api_routes import extensions as _extensions
 from wuxing.shell.web.api_routes import interaction_api as _interaction
@@ -62,6 +63,7 @@ def register_api(server, manager, recycle=None, dialog_runner=None,
     _dialog.register(server, ctx)
     _workspaces.register(server, ctx)
     _tasks.register(server, ctx)
+    _dag.register(server, ctx)
     _sessions.register(server, ctx)
     _context.register(server, ctx)
     _theroad.register(server, ctx)

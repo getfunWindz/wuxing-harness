@@ -1,0 +1,13 @@
+# 存量文档 lint 豁免（C8/C9/C10）——登记即豁免；新文件不豁免。
+# 生成：python -m scripts.workflow_check --write-lint-baseline
+# 条目：10
+AGENTS.md
+README.md
+docs/README.md
+docs/WUXING_严重问题探讨_2026-10-07.md
+docs/WUXING_工作流系统设计_v0.1.md
+docs/WUXING_扩展钩子指南_2026-10-03.md
+docs/WUXING_技术债盘点_2026-09-12.md
+docs/WUXING_无障碍与可读性基线_2026-10-14.md
+docs/WUXING_重大优化清单_2026-09-20.md
+docs/WUXING设计规格书_v0.2.md

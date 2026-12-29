@@ -418,3 +418,15 @@ def test_dep_context_user_gets_workspace_deliverable_index():
         done, {"fragment_id": "F-T2-u", "domain": "user", "deps": ["F-T2"]})
     assert "[工作区交付物索引]" in text
     assert "ledger.py" in text
+
+
+def test_seed_done_skips_fragment():
+    from wuxing.protocols import UnitResult
+    o = _mk_orch()
+    frags = [
+        {"fragment_id": "F-1", "domain": "plan", "deps": []},
+        {"fragment_id": "F-2", "domain": "execute", "deps": []},
+    ]
+    seed = {"F-1": UnitResult(unit_id="F-1", domain_id="plan", status="ok")}
+    results = o.run(frags, task_text="x", seed_done=seed)
+    assert [r.unit_id for r in results] == ["F-2"]

@@ -6,6 +6,7 @@
 import importlib.util
 import os
 import pathlib
+import sys
 import time
 
 from wuxing.cleanup import maybe_cleanup, prune_dir, prune_dirs
@@ -152,3 +153,29 @@ def test_e2e_retention_helper(tmp_path):
     left = sorted(p.name for p in art.iterdir())
     assert removed == 5
     assert len(left) == 20 and "24" in left and "00" not in left
+
+
+def test_e2e_tee_writes_both_streams(tmp_path, capsys):
+    mod = _load_run_all()
+    log = tmp_path / "e2e-20260101-000000.log"
+    with log.open("w", encoding="utf-8") as fh:
+        tee = mod._Tee(sys.stdout, fh)
+        tee.write("hello-tee\n")
+        tee.flush()
+    assert "hello-tee" in capsys.readouterr().out
+    assert "hello-tee" in log.read_text(encoding="utf-8")
+
+
+def test_e2e_log_retention(tmp_path):
+    mod = _load_run_all()
+    for i in range(25):
+        path = tmp_path / f"e2e-20260101-0000{i:02d}.log"
+        path.write_text("x", encoding="utf-8")
+        t = time.time() - (100 - i)
+        os.utime(path, (t, t))
+    removed = mod.prune_logs(tmp_path, keep=20)
+    left = sorted(p.name for p in tmp_path.glob("e2e-*.log"))
+    assert removed == 5
+    assert len(left) == 20
+    assert "e2e-20260101-000024.log" in left
+    assert "e2e-20260101-000000.log" not in left

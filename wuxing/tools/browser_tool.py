@@ -375,7 +375,7 @@ class BrowserClickTool(_BrowserToolBase):
 
     def description(self) -> str:
         return ("点击内置浏览器页面元素（真实鼠标事件）。ref 来自最近一次"
-                "browser_snapshot；**快照换代后旧 ref 失效**（报错提示重新取快照）。"
+                "browser_snapshot；快照换代后旧 ref 失效（报错提示重新取快照）。"
                 "点击后请重新取快照查看页面变化。")
 
     def input_schema(self) -> dict:
@@ -547,7 +547,7 @@ class BrowserEvaluateTool(_BrowserToolBase):
         return "browser_evaluate"
 
     def description(self) -> str:
-        return ("在内置浏览器当前页面执行 JS 表达式并返回值（**脚本执行面**："
+        return ("在内置浏览器当前页面执行 JS 表达式并返回值（脚本执行面："
                 "仅显式开启时可用；优先用 snapshot/click/type 等结构化操作，"
                 "本工具仅在确有必要时使用）。结果超长截断（全文落盘留档）。"
                 "备注：浏览器自动化≠安全边界。")

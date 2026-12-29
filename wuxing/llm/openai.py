@@ -19,7 +19,9 @@ class OpenAIChatProvider(BaseLlmProvider):
     """
     def __init__(self, model="deepseek-chat", base_url="https://api.deepseek.com",
                  api_key=None, timeout=60.0, max_retries=2, _http=None, headers=None,
-                 temperature=0.0):
+                 temperature=None, reasoning_effort=None, max_tokens=None,
+                 context_window=None, max_tokens_field="max_tokens",
+                 explicit=None):
         super().__init__(max_retries=max_retries)
         self.model = model
         self.base_url = base_url.rstrip("/")
@@ -28,18 +30,31 @@ class OpenAIChatProvider(BaseLlmProvider):
         self.timeout = timeout
         self._http = _http or requests
         self._headers = dict(headers or {})  # 中转站网关自定义头（User-Agent 等）
-        self._temperature = temperature  # None = 省略字段（kimi 类模型拒绝 temperature）
+        self._temperature = temperature  # None = 省略字段（厂商默认；kimi 类拒绝 0.0）
+        self._reasoning_effort = reasoning_effort or None
+        self._max_tokens = max_tokens
+        self._max_tokens_field = max_tokens_field or "max_tokens"
+        self.context_window = context_window
+        self._explicit = dict(explicit or {})
         # Pi 同款（2026-09-10）：会话亲和缓存键（引擎设置——会话/工作区标识）
         self._cache_key = ""
 
     def name(self): return f"openai-compat:{self.model}"
 
+    def _model_fields(self) -> dict:
+        """可回构的逐模型参数：只回写用户显式项（预设派生值不冻结进 spec）。"""
+        keys = ("context_window", "max_tokens", "temperature",
+                "reasoning_effort", "max_tokens_field")
+        return {k: self._explicit[k] for k in keys if k in self._explicit}
+
     def spec(self):
         """完整可回构：base_url 非规范默认 / 自定义头 / 凭据引用 → dict。"""
         ref = getattr(self, "_credential_ref", None)
-        if self.base_url != "https://api.openai.com/v1" or self._headers or ref:
+        extra = self._model_fields()
+        if self.base_url != "https://api.openai.com/v1" or self._headers or ref or extra:
             return {"type": "openai", "model": self.model, "base_url": self.base_url,
                     **({"headers": dict(self._headers)} if self._headers else {}),
+                    **extra,
                     **({"credential_ref": str(ref)} if ref else {})}
         return f"openai:{self.model}"
 
@@ -85,10 +100,13 @@ class OpenAIChatProvider(BaseLlmProvider):
         return self._retry_with_backoff(_once)
 
     def _chat_raw(self, messages, temperature, tools=None):
-        payload = {"model": self.model, "messages": messages,
-                   "temperature": temperature}
-        if temperature is None:
-            payload.pop("temperature")  # kimi 类模型：字段省略（拒绝 400）
+        payload = {"model": self.model, "messages": messages}
+        if temperature is not None:
+            payload["temperature"] = temperature
+        if self._reasoning_effort:
+            payload["reasoning_effort"] = self._reasoning_effort
+        if self._max_tokens:
+            payload[self._max_tokens_field] = int(self._max_tokens)
         if tools:
             payload["tools"] = tools
         # Pi 同款（2026-09-10）：会话亲和缓存键注入（clamp 64 字符——OpenAI 限制）
@@ -155,7 +173,9 @@ class OpenAIChatProvider(BaseLlmProvider):
 class OpenAIResponsesProvider(BaseLlmProvider):
     """OpenAI Responses API（POST /responses；output[].content[].text 解析）。"""
     def __init__(self, model="gpt-4o-mini", base_url="https://api.openai.com/v1",
-                 api_key=None, timeout=60.0, max_retries=2, _http=None):
+                 api_key=None, timeout=60.0, max_retries=2, _http=None,
+                 temperature=None, reasoning_effort=None, max_tokens=None,
+                 context_window=None, explicit=None):
         super().__init__(max_retries=max_retries)
         self.model = model
         self.base_url = base_url.rstrip("/")
@@ -164,6 +184,11 @@ class OpenAIResponsesProvider(BaseLlmProvider):
             raise RuntimeError("未配置 OPENAI_API_KEY")
         self.timeout = timeout
         self._http = _http or requests
+        self._temperature = temperature  # None = 省略（厂商默认）
+        self._reasoning_effort = reasoning_effort or None
+        self._max_tokens = max_tokens
+        self.context_window = context_window
+        self._explicit = dict(explicit or {})
         # 流式降级/断流原因（chat_stream——""=无异常）
         self.last_stream_error = ""
         # v43-⑤：流式不支持缓存（端点 400 类错误一次后不再重试——降噪）
@@ -180,9 +205,13 @@ class OpenAIResponsesProvider(BaseLlmProvider):
         凭据引用（credential_ref/api_key_env）必须随 spec 回构（否则回构丢 key）。
         """
         ref = getattr(self, "_credential_ref", None)
-        if self.base_url != "https://api.openai.com/v1" or ref:
+        keys = ("context_window", "max_tokens", "temperature",
+                "reasoning_effort", "max_tokens_field")
+        extra = {k: self._explicit[k] for k in keys if k in self._explicit}
+        if self.base_url != "https://api.openai.com/v1" or ref or extra:
             return {"type": "responses", "model": self.model,
                     "base_url": self.base_url,
+                    **extra,
                     **({"credential_ref": str(ref)} if ref else {})}
         return f"responses:{self.model}"
 
@@ -237,6 +266,14 @@ class OpenAIResponsesProvider(BaseLlmProvider):
                  "parameters": (t.get("function") or {}).get("parameters")
                  or {"type": "object", "properties": {}}}
                 for t in tools]
+        if self._temperature is not None:
+            payload["temperature"] = self._temperature
+        if self._reasoning_effort:
+            payload["reasoning"] = {"effort": self._reasoning_effort}
+        if self._max_tokens:
+            payload["max_output_tokens"] = int(self._max_tokens)
+        if getattr(self, "_cache_key", ""):
+            payload["prompt_cache_key"] = str(self._cache_key)[:64]
         return payload
 
     def _record_responses_usage(self, u) -> None:

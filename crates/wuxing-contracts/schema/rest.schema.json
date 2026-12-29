@@ -1,0 +1,3602 @@
+{
+  "$defs": {
+    "AboutDto": {
+      "additionalProperties": true,
+      "properties": {
+        "api_version": {
+          "type": "integer"
+        },
+        "assemblies": {
+          "items": {
+            "$ref": "#/$defs/AssemblyDto"
+          },
+          "type": "array"
+        },
+        "data_dir": {
+          "type": "string"
+        },
+        "log_dir": {
+          "type": "string"
+        },
+        "platform": {
+          "type": "string"
+        },
+        "python": {
+          "type": "string"
+        },
+        "shell_version": {
+          "type": "string"
+        },
+        "workspace_count": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "shell_version",
+        "api_version",
+        "python",
+        "platform",
+        "data_dir",
+        "log_dir",
+        "workspace_count",
+        "assemblies"
+      ],
+      "type": "object"
+    },
+    "ArtifactDto": {
+      "additionalProperties": true,
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "mtime": {
+          "type": "number"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "kind",
+        "mtime"
+      ],
+      "type": "object"
+    },
+    "AskQuestionDto": {
+      "additionalProperties": true,
+      "properties": {
+        "multi": {
+          "type": "boolean"
+        },
+        "options": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "options",
+        "multi"
+      ],
+      "type": "object"
+    },
+    "AssemblyDegradedDto": {
+      "additionalProperties": true,
+      "properties": {
+        "component": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "component",
+        "name",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "AssemblyDto": {
+      "additionalProperties": true,
+      "properties": {
+        "computed_at": {
+          "type": "number"
+        },
+        "degraded": {
+          "items": {
+            "$ref": "#/$defs/AssemblyDegradedDto"
+          },
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "path",
+        "id",
+        "computed_at",
+        "degraded"
+      ],
+      "type": "object"
+    },
+    "AssemblyPresetDto": {
+      "additionalProperties": true,
+      "properties": {
+        "builtin": {
+          "type": "boolean"
+        },
+        "chain": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "description": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
+        "hash": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "builtin",
+        "chain",
+        "hash",
+        "error"
+      ],
+      "type": "object"
+    },
+    "AssemblyPresetListDto": {
+      "additionalProperties": true,
+      "properties": {
+        "presets": {
+          "items": {
+            "$ref": "#/$defs/AssemblyPresetDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "presets"
+      ],
+      "type": "object"
+    },
+    "BoundRoundDto": {
+      "additionalProperties": true,
+      "properties": {
+        "artifacts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "round": {
+          "type": "integer"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "ts": {
+          "type": "number"
+        },
+        "user_text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "round",
+        "user_text",
+        "summary",
+        "ts",
+        "artifacts"
+      ],
+      "type": "object"
+    },
+    "BrainCaseDto": {
+      "additionalProperties": true,
+      "properties": {
+        "attempts": {
+          "type": "integer"
+        },
+        "domain": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        },
+        "last_at": {
+          "type": "number"
+        },
+        "model": {
+          "type": "string"
+        },
+        "success_rate": {
+          "type": "number"
+        },
+        "tier": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "domain",
+        "model",
+        "tier",
+        "attempts",
+        "success_rate",
+        "last_at"
+      ],
+      "type": "object"
+    },
+    "BrainStatsDto": {
+      "additionalProperties": true,
+      "properties": {
+        "attempts": {
+          "type": "integer"
+        },
+        "capacity": {
+          "type": "integer"
+        },
+        "cases": {
+          "type": "integer"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "recent": {
+          "items": {
+            "$ref": "#/$defs/BrainCaseDto"
+          },
+          "type": "array"
+        },
+        "success_count": {
+          "type": "integer"
+        },
+        "success_rate": {
+          "type": "number"
+        },
+        "tiers": {
+          "$ref": "#/$defs/BrainTierStatsDto"
+        }
+      },
+      "required": [
+        "cases",
+        "attempts",
+        "success_count",
+        "success_rate",
+        "tiers",
+        "capacity",
+        "enabled",
+        "recent"
+      ],
+      "type": "object"
+    },
+    "BrainTierStatsDto": {
+      "additionalProperties": true,
+      "properties": {
+        "high": {
+          "type": "integer"
+        },
+        "low": {
+          "type": "integer"
+        },
+        "normal": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "high",
+        "normal",
+        "low"
+      ],
+      "type": "object"
+    },
+    "BrowserAllowEntryDto": {
+      "additionalProperties": true,
+      "properties": {
+        "address": {
+          "type": "string"
+        },
+        "exe": {
+          "type": "string"
+        },
+        "fingerprint": {
+          "type": "string"
+        },
+        "first_approved_at": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "last_confirmed_at": {
+          "type": "string"
+        },
+        "last_seen_at": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "resolved_ips": {
+          "type": "array"
+        }
+      },
+      "required": [
+        "address",
+        "label",
+        "fingerprint",
+        "exe",
+        "reason",
+        "first_approved_at",
+        "last_confirmed_at",
+        "last_seen_at",
+        "kind",
+        "resolved_ips"
+      ],
+      "type": "object"
+    },
+    "BrowserAllowListDto": {
+      "additionalProperties": true,
+      "properties": {
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/BrowserAllowEntryDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "entries"
+      ],
+      "type": "object"
+    },
+    "BrowserAllowRevokeDto": {
+      "additionalProperties": true,
+      "properties": {
+        "removed": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "removed"
+      ],
+      "type": "object"
+    },
+    "BrowserIdentityClearDto": {
+      "additionalProperties": true,
+      "properties": {
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/BrowserIdentityEntryDto"
+          },
+          "type": "array"
+        },
+        "problems": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "removed_key": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "removed_key",
+        "entries",
+        "problems"
+      ],
+      "type": "object"
+    },
+    "BrowserIdentityDto": {
+      "additionalProperties": true,
+      "properties": {
+        "current_key": {
+          "type": "string"
+        },
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/BrowserIdentityEntryDto"
+          },
+          "type": "array"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "problems": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "storage_state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BrowserStorageStateDto"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "mode",
+        "current_key",
+        "entries",
+        "problems",
+        "storage_state"
+      ],
+      "type": "object"
+    },
+    "BrowserIdentityEntryDto": {
+      "additionalProperties": true,
+      "properties": {
+        "first_used_at": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        },
+        "last_used_at": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "workspace",
+        "mode",
+        "first_used_at",
+        "last_used_at"
+      ],
+      "type": "object"
+    },
+    "BrowserStorageStateDto": {
+      "additionalProperties": true,
+      "properties": {
+        "cookies": {
+          "type": "integer"
+        },
+        "error": {
+          "type": "string"
+        },
+        "origins": {
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        },
+        "valid": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "path",
+        "valid",
+        "cookies",
+        "origins",
+        "error"
+      ],
+      "type": "object"
+    },
+    "ConfigDto": {
+      "additionalProperties": true,
+      "properties": {
+        "revision": {
+          "type": "string"
+        },
+        "sources": {
+          "type": "object"
+        },
+        "values": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "values",
+        "sources",
+        "revision"
+      ],
+      "type": "object"
+    },
+    "ConfirmDto": {
+      "additionalProperties": true,
+      "properties": {
+        "domain_id": {
+          "type": "string"
+        },
+        "impact": {
+          "type": "object"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "unit_id": {
+          "type": "string"
+        },
+        "view": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "unit_id",
+        "domain_id",
+        "reason",
+        "impact",
+        "view"
+      ],
+      "type": "object"
+    },
+    "ContextEditDto": {
+      "additionalProperties": true,
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "preview": {
+          "$ref": "#/$defs/ContextPreviewDto"
+        }
+      },
+      "required": [
+        "ok",
+        "preview"
+      ],
+      "type": "object"
+    },
+    "ContextMessageDto": {
+      "additionalProperties": true,
+      "properties": {
+        "fp_in": {
+          "type": "string"
+        },
+        "fp_out": {
+          "type": "string"
+        },
+        "index": {
+          "type": "integer"
+        },
+        "omitted": {
+          "type": "boolean"
+        },
+        "replaced": {
+          "type": "boolean"
+        },
+        "role": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "index",
+        "role",
+        "text",
+        "fp_in",
+        "fp_out",
+        "omitted",
+        "replaced"
+      ],
+      "type": "object"
+    },
+    "ContextPreviewDto": {
+      "additionalProperties": true,
+      "properties": {
+        "anchor_tokens": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "anchor_ts": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "anchor_unit": {
+          "type": "string"
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "band": {
+          "type": "string"
+        },
+        "budget_auto": {
+          "type": "boolean"
+        },
+        "budget_tokens": {
+          "type": "integer"
+        },
+        "est_tokens": {
+          "type": "integer"
+        },
+        "golden_pct": {
+          "type": "number"
+        },
+        "managed_pct": {
+          "type": "number"
+        },
+        "messages": {
+          "items": {
+            "$ref": "#/$defs/ContextMessageDto"
+          },
+          "type": "array"
+        },
+        "percent": {
+          "type": "number"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "rounds": {
+          "items": {
+            "$ref": "#/$defs/ContextRoundDto"
+          },
+          "type": "array"
+        },
+        "segments": {
+          "items": {
+            "$ref": "#/$defs/ContextSegmentDto"
+          },
+          "type": "array"
+        },
+        "session": {
+          "type": "string"
+        },
+        "sources": {
+          "$ref": "#/$defs/ContextSourcesDto"
+        },
+        "trimmed": {
+          "items": {
+            "$ref": "#/$defs/ContextTrimmedDto"
+          },
+          "type": "array"
+        },
+        "unit_id": {
+          "type": "string"
+        },
+        "unknown": {
+          "items": {
+            "$ref": "#/$defs/ContextUnknownDto"
+          },
+          "type": "array"
+        },
+        "window": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "session",
+        "unit_id",
+        "window",
+        "est_tokens",
+        "percent",
+        "band",
+        "golden_pct",
+        "managed_pct",
+        "segments",
+        "rounds",
+        "anchor_tokens",
+        "anchor_ts",
+        "anchor_unit",
+        "unknown",
+        "sources",
+        "available",
+        "reason",
+        "messages",
+        "budget_tokens",
+        "trimmed",
+        "budget_auto"
+      ],
+      "type": "object"
+    },
+    "ContextPreviewListDto": {
+      "additionalProperties": true,
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/ContextPreviewRowDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    },
+    "ContextPreviewRowDto": {
+      "additionalProperties": true,
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "est_tokens": {
+          "type": "integer"
+        },
+        "percent": {
+          "type": "number"
+        },
+        "session": {
+          "type": "string"
+        },
+        "window": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "session",
+        "window",
+        "est_tokens",
+        "percent",
+        "available"
+      ],
+      "type": "object"
+    },
+    "ContextRoundDto": {
+      "additionalProperties": true,
+      "properties": {
+        "chars": {
+          "type": "integer"
+        },
+        "compacted": {
+          "type": "boolean"
+        },
+        "est_tokens": {
+          "type": "integer"
+        },
+        "omitted": {
+          "type": "boolean"
+        },
+        "replaced": {
+          "type": "boolean"
+        },
+        "round": {
+          "type": "integer"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "unit_marked": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "round",
+        "summary",
+        "chars",
+        "est_tokens",
+        "omitted",
+        "replaced",
+        "unit_marked",
+        "compacted"
+      ],
+      "type": "object"
+    },
+    "ContextSegmentDto": {
+      "additionalProperties": true,
+      "properties": {
+        "chars": {
+          "type": "integer"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "est_tokens": {
+          "type": "integer"
+        },
+        "key": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "reference": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "key",
+        "label",
+        "chars",
+        "est_tokens",
+        "reference",
+        "detail"
+      ],
+      "type": "object"
+    },
+    "ContextSourcesAckDto": {
+      "additionalProperties": true,
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "preview": {
+          "$ref": "#/$defs/ContextPreviewDto"
+        },
+        "sources": {
+          "$ref": "#/$defs/ContextSourcesDto"
+        }
+      },
+      "required": [
+        "ok",
+        "sources",
+        "preview"
+      ],
+      "type": "object"
+    },
+    "ContextSourcesDto": {
+      "additionalProperties": true,
+      "properties": {
+        "budget_tokens": {
+          "type": "integer"
+        },
+        "digest": {
+          "type": "boolean"
+        },
+        "history": {
+          "type": "boolean"
+        },
+        "prefix": {
+          "type": "boolean"
+        },
+        "skills": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "history",
+        "digest",
+        "skills",
+        "prefix",
+        "budget_tokens"
+      ],
+      "type": "object"
+    },
+    "ContextTrimmedDto": {
+      "additionalProperties": true,
+      "properties": {
+        "chars": {
+          "type": "integer"
+        },
+        "key": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "chars"
+      ],
+      "type": "object"
+    },
+    "ContextUnknownDto": {
+      "additionalProperties": true,
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "label"
+      ],
+      "type": "object"
+    },
+    "ConversationBranchResultDto": {
+      "additionalProperties": true,
+      "properties": {
+        "abandoned_rounds": {
+          "type": "integer"
+        },
+        "created": {
+          "type": "boolean"
+        },
+        "from_round": {
+          "type": "integer"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "prefix_rounds": {
+          "type": "integer"
+        },
+        "redo_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "session": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "summary_mode": {
+          "type": "string"
+        },
+        "summary_mode_requested": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "created",
+        "session",
+        "path",
+        "source",
+        "from_round",
+        "mode",
+        "summary_mode_requested",
+        "summary_mode",
+        "summary",
+        "prefix_rounds",
+        "abandoned_rounds",
+        "redo_text"
+      ],
+      "type": "object"
+    },
+    "CredentialDto": {
+      "additionalProperties": true,
+      "properties": {
+        "configured": {
+          "type": "boolean"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "shadowed": {
+          "type": "boolean"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "writable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ref",
+        "configured",
+        "source",
+        "writable",
+        "shadowed"
+      ],
+      "type": "object"
+    },
+    "DagConflictDto": {
+      "additionalProperties": true,
+      "properties": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "paths": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "a",
+        "b",
+        "paths"
+      ],
+      "type": "object"
+    },
+    "DagFragmentDto": {
+      "additionalProperties": true,
+      "properties": {
+        "deliverables": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "deps": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "domain": {
+          "type": "string"
+        },
+        "fragment_id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "fragment_id",
+        "domain",
+        "deps",
+        "deliverables",
+        "text"
+      ],
+      "type": "object"
+    },
+    "DagLedgerDto": {
+      "additionalProperties": true,
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "current": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DagRevisionDto"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "error": {
+          "type": "string"
+        },
+        "live": {
+          "type": "boolean"
+        },
+        "path": {
+          "type": "string"
+        },
+        "revisions": {
+          "items": {
+            "$ref": "#/$defs/DagRevisionDto"
+          },
+          "type": "array"
+        },
+        "run_id": {
+          "type": "string"
+        },
+        "task_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "enabled",
+        "available",
+        "path",
+        "task_id",
+        "error",
+        "current",
+        "revisions",
+        "live"
+      ],
+      "type": "object"
+    },
+    "DagRevisionDto": {
+      "additionalProperties": true,
+      "properties": {
+        "conflict_edges": {
+          "items": {
+            "$ref": "#/$defs/DagConflictDto"
+          },
+          "type": "array"
+        },
+        "created_at": {
+          "type": "number"
+        },
+        "fragments": {
+          "items": {
+            "$ref": "#/$defs/DagFragmentDto"
+          },
+          "type": "array"
+        },
+        "front": {
+          "type": "boolean"
+        },
+        "handoff_from": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "revision_id": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer"
+        },
+        "supersedes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "task_id": {
+          "type": "string"
+        },
+        "tickets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "revision_id",
+        "seq",
+        "task_id",
+        "owner",
+        "reason",
+        "supersedes",
+        "front",
+        "created_at",
+        "tickets",
+        "handoff_from",
+        "fragments",
+        "conflict_edges"
+      ],
+      "type": "object"
+    },
+    "DecisionEntryDto": {
+      "additionalProperties": true,
+      "properties": {
+        "asked_ts": {
+          "type": "number"
+        },
+        "domain": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "object": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "ts": {
+          "type": "number"
+        },
+        "unit_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "ts",
+        "asked_ts",
+        "unit_id",
+        "domain",
+        "object",
+        "status",
+        "reason",
+        "source"
+      ],
+      "type": "object"
+    },
+    "DecisionListDto": {
+      "additionalProperties": true,
+      "properties": {
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/DecisionEntryDto"
+          },
+          "type": "array"
+        },
+        "problems": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "entries",
+        "problems"
+      ],
+      "type": "object"
+    },
+    "DesignDecisionTicketDto": {
+      "additionalProperties": true,
+      "properties": {
+        "blocked_by": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "frontier": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "recommend": {
+          "type": "string"
+        },
+        "resolution": {
+          "type": "string"
+        },
+        "statement": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "statement",
+        "recommend",
+        "blocked_by",
+        "status",
+        "resolution",
+        "frontier"
+      ],
+      "type": "object"
+    },
+    "DesignDriftDto": {
+      "additionalProperties": true,
+      "properties": {
+        "detail": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "round": {
+          "type": "integer"
+        },
+        "ts": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "round",
+        "kind",
+        "id",
+        "detail",
+        "ts"
+      ],
+      "type": "object"
+    },
+    "DesignQuestionDto": {
+      "additionalProperties": true,
+      "properties": {
+        "q": {
+          "type": "string"
+        },
+        "recommend": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "q",
+        "recommend"
+      ],
+      "type": "object"
+    },
+    "DesignStateDto": {
+      "additionalProperties": true,
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "drift": {
+          "items": {
+            "$ref": "#/$defs/DesignDriftDto"
+          },
+          "type": "array"
+        },
+        "facts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "map_changed": {
+          "type": "boolean"
+        },
+        "map_hash": {
+          "type": "string"
+        },
+        "map_path": {
+          "type": "string"
+        },
+        "map_ready": {
+          "type": "boolean"
+        },
+        "phase": {
+          "type": "string"
+        },
+        "questions": {
+          "items": {
+            "$ref": "#/$defs/DesignQuestionDto"
+          },
+          "type": "array"
+        },
+        "round": {
+          "type": "integer"
+        },
+        "session": {
+          "type": "string"
+        },
+        "spec": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpecDto"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tickets": {
+          "items": {
+            "$ref": "#/$defs/DesignDecisionTicketDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "session",
+        "phase",
+        "round",
+        "questions",
+        "tickets",
+        "facts",
+        "map_path",
+        "map_hash",
+        "map_changed",
+        "map_ready",
+        "available",
+        "spec",
+        "drift"
+      ],
+      "type": "object"
+    },
+    "DialogPickDto": {
+      "additionalProperties": true,
+      "properties": {
+        "paths": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "paths"
+      ],
+      "type": "object"
+    },
+    "DiscoverModelsDto": {
+      "additionalProperties": true,
+      "properties": {
+        "models": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "models"
+      ],
+      "type": "object"
+    },
+    "DomainPromptEntryDto": {
+      "additionalProperties": true,
+      "properties": {
+        "addendum_effective": {
+          "type": "string"
+        },
+        "addendum_source": {
+          "type": "string"
+        },
+        "addendum_user": {
+          "type": "string"
+        },
+        "addendum_workspace": {
+          "type": "string"
+        },
+        "builtin_notes": {
+          "type": "string"
+        },
+        "domain": {
+          "type": "string"
+        },
+        "notes_effective": {
+          "type": "string"
+        },
+        "notes_source": {
+          "type": "string"
+        },
+        "notes_user": {
+          "type": "string"
+        },
+        "notes_workspace": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "domain",
+        "title",
+        "builtin_notes",
+        "notes_user",
+        "notes_workspace",
+        "notes_effective",
+        "notes_source",
+        "addendum_user",
+        "addendum_workspace",
+        "addendum_effective",
+        "addendum_source"
+      ],
+      "type": "object"
+    },
+    "DomainPromptsDto": {
+      "additionalProperties": true,
+      "properties": {
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/DomainPromptEntryDto"
+          },
+          "type": "array"
+        },
+        "problems": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "entries",
+        "problems"
+      ],
+      "type": "object"
+    },
+    "DomainPromptsSaveDto": {
+      "additionalProperties": true,
+      "properties": {
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/DomainPromptEntryDto"
+          },
+          "type": "array"
+        },
+        "problems": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "entries",
+        "problems"
+      ],
+      "type": "object"
+    },
+    "EventLogDto": {
+      "additionalProperties": true,
+      "properties": {
+        "rows": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "rows"
+      ],
+      "type": "object"
+    },
+    "ExtCommandArgDto": {
+      "additionalProperties": true,
+      "properties": {
+        "default": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "label",
+        "type",
+        "required",
+        "default"
+      ],
+      "type": "object"
+    },
+    "ExtCommandDto": {
+      "additionalProperties": true,
+      "properties": {
+        "args": {
+          "items": {
+            "$ref": "#/$defs/ExtCommandArgDto"
+          },
+          "type": "array"
+        },
+        "description": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "source",
+        "args"
+      ],
+      "type": "object"
+    },
+    "ExtCommandListDto": {
+      "additionalProperties": true,
+      "properties": {
+        "commands": {
+          "items": {
+            "$ref": "#/$defs/ExtCommandDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "commands"
+      ],
+      "type": "object"
+    },
+    "ExtCommandRunDto": {
+      "additionalProperties": true,
+      "properties": {
+        "error": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "text",
+        "error"
+      ],
+      "type": "object"
+    },
+    "FolderDto": {
+      "additionalProperties": true,
+      "properties": {
+        "collapsed": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "collapsed"
+      ],
+      "type": "object"
+    },
+    "HandoffBriefDto": {
+      "additionalProperties": true,
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "brief": {
+          "type": "string"
+        },
+        "rounds": {
+          "type": "integer"
+        },
+        "source_session": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "available",
+        "source_session",
+        "rounds",
+        "brief"
+      ],
+      "type": "object"
+    },
+    "HealthDto": {
+      "additionalProperties": true,
+      "properties": {
+        "epoch": {
+          "type": "string"
+        },
+        "pid": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "version",
+        "pid",
+        "epoch"
+      ],
+      "type": "object"
+    },
+    "ImplTicketDto": {
+      "additionalProperties": true,
+      "properties": {
+        "acceptance": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "artifacts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "claimed_at": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "claimed_by": {
+          "type": "string"
+        },
+        "deps": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "error": {
+          "type": "string"
+        },
+        "fragment_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "goal": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "stale": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "goal",
+        "acceptance",
+        "deps",
+        "status",
+        "spec",
+        "artifacts",
+        "fragment_ids",
+        "error",
+        "claimed_by",
+        "claimed_at",
+        "stale"
+      ],
+      "type": "object"
+    },
+    "InteractionPrefsDto": {
+      "additionalProperties": true,
+      "properties": {
+        "effective": {
+          "type": "object"
+        },
+        "problems": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "sources": {
+          "type": "object"
+        },
+        "user": {
+          "type": "object"
+        },
+        "workspace": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "user",
+        "workspace",
+        "effective",
+        "sources",
+        "problems"
+      ],
+      "type": "object"
+    },
+    "InteractionSaveDto": {
+      "additionalProperties": true,
+      "properties": {
+        "effective": {
+          "type": "object"
+        },
+        "problems": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "sources": {
+          "type": "object"
+        },
+        "user": {
+          "type": "object"
+        },
+        "workspace": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "user",
+        "workspace",
+        "effective",
+        "sources",
+        "problems"
+      ],
+      "type": "object"
+    },
+    "MaintenanceCacheDto": {
+      "additionalProperties": true,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "size"
+      ],
+      "type": "object"
+    },
+    "MaintenanceCleanDto": {
+      "additionalProperties": true,
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "removed": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "ok",
+        "removed"
+      ],
+      "type": "object"
+    },
+    "MaintenanceDto": {
+      "additionalProperties": true,
+      "properties": {
+        "events": {
+          "$ref": "#/$defs/MaintenanceEventsDto"
+        },
+        "shell_dir": {
+          "type": "string"
+        },
+        "skills": {
+          "$ref": "#/$defs/MaintenanceSkillsDto"
+        },
+        "user_dir": {
+          "type": "string"
+        },
+        "workspace": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MaintenanceWorkspaceDto"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "workspaces": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "user_dir",
+        "shell_dir",
+        "skills",
+        "events",
+        "workspaces",
+        "workspace"
+      ],
+      "type": "object"
+    },
+    "MaintenanceEventsDto": {
+      "additionalProperties": true,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "size"
+      ],
+      "type": "object"
+    },
+    "MaintenanceSkillsDto": {
+      "additionalProperties": true,
+      "properties": {
+        "count": {
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "count"
+      ],
+      "type": "object"
+    },
+    "MaintenanceWorkspaceDto": {
+      "additionalProperties": true,
+      "properties": {
+        "caches": {
+          "items": {
+            "$ref": "#/$defs/MaintenanceCacheDto"
+          },
+          "type": "array"
+        },
+        "has_state": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "path",
+        "caches",
+        "has_state"
+      ],
+      "type": "object"
+    },
+    "MapDecisionDto": {
+      "additionalProperties": true,
+      "properties": {
+        "date": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "supersedes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "text": {
+          "type": "string"
+        },
+        "upstream": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "why": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "date",
+        "text",
+        "why",
+        "upstream",
+        "supersedes",
+        "source"
+      ],
+      "type": "object"
+    },
+    "MapViewDto": {
+      "additionalProperties": true,
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "decisions": {
+          "items": {
+            "$ref": "#/$defs/MapDecisionDto"
+          },
+          "type": "array"
+        },
+        "destination": {
+          "type": "string"
+        },
+        "fog": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "hash": {
+          "type": "string"
+        },
+        "out_of_scope": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "project": {
+          "type": "string"
+        },
+        "route": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "available",
+        "project",
+        "destination",
+        "route",
+        "decisions",
+        "fog",
+        "out_of_scope",
+        "hash"
+      ],
+      "type": "object"
+    },
+    "McpReloadDto": {
+      "additionalProperties": true,
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "reloaded": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ok",
+        "reloaded"
+      ],
+      "type": "object"
+    },
+    "McpServerDto": {
+      "additionalProperties": true,
+      "properties": {
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "command": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "stats": {
+          "$ref": "#/$defs/McpServerStatsDto"
+        },
+        "tools": {
+          "items": {
+            "$ref": "#/$defs/McpServerToolDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "command",
+        "args",
+        "tools",
+        "stats"
+      ],
+      "type": "object"
+    },
+    "McpServerStatsDto": {
+      "additionalProperties": true,
+      "properties": {
+        "calls": {
+          "type": "integer"
+        },
+        "connections": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "connections",
+        "calls"
+      ],
+      "type": "object"
+    },
+    "McpServerToolDto": {
+      "additionalProperties": true,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "permissions": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "name",
+        "permissions"
+      ],
+      "type": "object"
+    },
+    "McpStatusDto": {
+      "additionalProperties": true,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "servers": {
+          "items": {
+            "$ref": "#/$defs/McpServerDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "enabled",
+        "servers"
+      ],
+      "type": "object"
+    },
+    "NotificationDto": {
+      "additionalProperties": true,
+      "properties": {
+        "level": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "run_id": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "ts": {
+          "type": "number"
+        },
+        "type": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "type": "string"
+        },
+        "workspace_name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "seq",
+        "ts",
+        "type",
+        "level",
+        "workspace_id",
+        "workspace_name",
+        "run_id",
+        "status",
+        "reason",
+        "tool"
+      ],
+      "type": "object"
+    },
+    "NotificationListDto": {
+      "additionalProperties": true,
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/NotificationDto"
+          },
+          "type": "array"
+        },
+        "last_seq": {
+          "type": "integer"
+        },
+        "unread": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "unread",
+        "last_seq"
+      ],
+      "type": "object"
+    },
+    "ProvenanceListDto": {
+      "additionalProperties": true,
+      "properties": {
+        "rows": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "rows"
+      ],
+      "type": "object"
+    },
+    "ProviderCatalogDto": {
+      "additionalProperties": true,
+      "properties": {
+        "providers": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "providers"
+      ],
+      "type": "object"
+    },
+    "QuestionListDto": {
+      "additionalProperties": true,
+      "properties": {
+        "domain_id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "question_id": {
+          "type": "string"
+        },
+        "questions": {
+          "items": {
+            "$ref": "#/$defs/AskQuestionDto"
+          },
+          "type": "array"
+        },
+        "unit_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "domain_id",
+        "question_id",
+        "questions",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "RecycleEntryDto": {
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "state"
+      ],
+      "type": "object"
+    },
+    "RecycleListDto": {
+      "additionalProperties": true,
+      "properties": {
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/RecycleEntryDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "entries"
+      ],
+      "type": "object"
+    },
+    "ReportEntryDto": {
+      "additionalProperties": true,
+      "properties": {
+        "mtime": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "path",
+        "size",
+        "mtime"
+      ],
+      "type": "object"
+    },
+    "ReportListDto": {
+      "additionalProperties": true,
+      "properties": {
+        "reports": {
+          "items": {
+            "$ref": "#/$defs/ReportEntryDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "reports"
+      ],
+      "type": "object"
+    },
+    "ResultDto": {
+      "additionalProperties": true,
+      "properties": {
+        "artifacts": {
+          "items": {
+            "$ref": "#/$defs/ArtifactDto"
+          },
+          "type": "array"
+        },
+        "metrics": {
+          "type": "object"
+        },
+        "report": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "report",
+        "artifacts",
+        "metrics"
+      ],
+      "type": "object"
+    },
+    "RoundFragmentDto": {
+      "additionalProperties": true,
+      "properties": {
+        "artifacts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "domain": {
+          "type": "string"
+        },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "goal": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        },
+        "parallel": {
+          "type": "boolean"
+        },
+        "reuse": {
+          "type": "integer"
+        },
+        "session_file": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "tool_calls": {
+          "type": "integer"
+        },
+        "ts": {
+          "type": "number"
+        },
+        "unit_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "domain",
+        "goal",
+        "status",
+        "ts",
+        "artifacts",
+        "duration_ms",
+        "tool_calls",
+        "key",
+        "reuse",
+        "session_file",
+        "parallel"
+      ],
+      "type": "object"
+    },
+    "RunDto": {
+      "additionalProperties": true,
+      "properties": {
+        "error": {
+          "type": "string"
+        },
+        "isolated": {
+          "type": "boolean"
+        },
+        "pending_answers": {
+          "items": {
+            "$ref": "#/$defs/QuestionListDto"
+          },
+          "type": "array"
+        },
+        "pending_confirms": {
+          "items": {
+            "$ref": "#/$defs/ConfirmDto"
+          },
+          "type": "array"
+        },
+        "result": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResultDto"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "run_id": {
+          "type": "string"
+        },
+        "session": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "task_text": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "type": "string"
+        },
+        "worktree_path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "workspace_id",
+        "status",
+        "error",
+        "task_text",
+        "pending_confirms",
+        "pending_answers",
+        "result",
+        "session",
+        "isolated",
+        "worktree_path"
+      ],
+      "type": "object"
+    },
+    "SearchResultDto": {
+      "additionalProperties": true,
+      "properties": {
+        "sessions": {
+          "items": {
+            "$ref": "#/$defs/SearchSessionDto"
+          },
+          "type": "array"
+        },
+        "tasks": {
+          "items": {
+            "$ref": "#/$defs/SearchTaskDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "tasks",
+        "sessions"
+      ],
+      "type": "object"
+    },
+    "SearchSessionDto": {
+      "additionalProperties": true,
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "mtime": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string"
+        },
+        "snippet": {
+          "type": "string"
+        },
+        "ws_id": {
+          "type": "string"
+        },
+        "ws_name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "ws_id",
+        "ws_name",
+        "name",
+        "snippet",
+        "mtime"
+      ],
+      "type": "object"
+    },
+    "SearchTaskDto": {
+      "additionalProperties": true,
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "run_id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "ts": {
+          "type": "number"
+        },
+        "ws_id": {
+          "type": "string"
+        },
+        "ws_name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "ws_id",
+        "ws_name",
+        "run_id",
+        "text",
+        "status",
+        "ts"
+      ],
+      "type": "object"
+    },
+    "SessionDto": {
+      "additionalProperties": true,
+      "properties": {
+        "branched_from": {
+          "anyOf": [
+            {
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mtime": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "size",
+        "mtime",
+        "path",
+        "title",
+        "branched_from"
+      ],
+      "type": "object"
+    },
+    "SessionListDto": {
+      "additionalProperties": true,
+      "properties": {
+        "sessions": {
+          "items": {
+            "$ref": "#/$defs/SessionDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "sessions"
+      ],
+      "type": "object"
+    },
+    "SessionModeDto": {
+      "additionalProperties": true,
+      "properties": {
+        "default_mode": {
+          "type": "string"
+        },
+        "editable": {
+          "type": "boolean"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "picker_enabled": {
+          "type": "boolean"
+        },
+        "source": {
+          "type": "string"
+        },
+        "variant": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "mode",
+        "variant",
+        "source",
+        "editable",
+        "picker_enabled",
+        "default_mode"
+      ],
+      "type": "object"
+    },
+    "SessionPresetDto": {
+      "additionalProperties": true,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "session": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "session",
+        "name"
+      ],
+      "type": "object"
+    },
+    "SessionRoundDto": {
+      "additionalProperties": true,
+      "properties": {
+        "artifacts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "fragments": {
+          "items": {
+            "$ref": "#/$defs/RoundFragmentDto"
+          },
+          "type": "array"
+        },
+        "parallel": {
+          "type": "boolean"
+        },
+        "round": {
+          "type": "integer"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "ts": {
+          "type": "number"
+        },
+        "user_text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "round",
+        "user_text",
+        "summary",
+        "ts",
+        "artifacts",
+        "parallel",
+        "fragments"
+      ],
+      "type": "object"
+    },
+    "SessionRoundsDto": {
+      "additionalProperties": true,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "rounds": {
+          "items": {
+            "$ref": "#/$defs/SessionRoundDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "rounds"
+      ],
+      "type": "object"
+    },
+    "SessionTitleDto": {
+      "additionalProperties": true,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "title"
+      ],
+      "type": "object"
+    },
+    "SkillDetailDto": {
+      "additionalProperties": true,
+      "properties": {
+        "allowed_tools": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "allowed_tools_missing": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "builtin": {
+          "type": "boolean"
+        },
+        "content": {
+          "type": "string"
+        },
+        "level": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "scripts": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "name",
+        "content",
+        "scripts",
+        "builtin",
+        "level",
+        "allowed_tools",
+        "allowed_tools_missing"
+      ],
+      "type": "object"
+    },
+    "SkillDiscoverDto": {
+      "additionalProperties": true,
+      "properties": {
+        "error": {
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok",
+        "items",
+        "error"
+      ],
+      "type": "object"
+    },
+    "SkillDto": {
+      "additionalProperties": true,
+      "properties": {
+        "allowed_tools": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "description": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "level": {
+          "type": "string"
+        },
+        "model_invocable": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "user_invocable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "level",
+        "enabled",
+        "model_invocable",
+        "user_invocable",
+        "allowed_tools"
+      ],
+      "type": "object"
+    },
+    "SkillInstallDto": {
+      "additionalProperties": true,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ok",
+        "name",
+        "path"
+      ],
+      "type": "object"
+    },
+    "SkillListDto": {
+      "additionalProperties": true,
+      "properties": {
+        "skills": {
+          "items": {
+            "$ref": "#/$defs/SkillDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "skills"
+      ],
+      "type": "object"
+    },
+    "SkillRemoveDto": {
+      "additionalProperties": true,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok",
+        "name"
+      ],
+      "type": "object"
+    },
+    "SnapshotDto": {
+      "additionalProperties": true,
+      "properties": {
+        "active_run": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RunDto"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_seq": {
+          "type": "integer"
+        },
+        "pending_answers": {
+          "items": {
+            "$ref": "#/$defs/QuestionListDto"
+          },
+          "type": "array"
+        },
+        "pending_confirms": {
+          "items": {
+            "$ref": "#/$defs/ConfirmDto"
+          },
+          "type": "array"
+        },
+        "pending_resume": {
+          "anyOf": [
+            {
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "result": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResultDto"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "run_id": {
+          "type": "string"
+        },
+        "session": {
+          "type": "string"
+        },
+        "task_text": {
+          "type": "string"
+        },
+        "units": {
+          "items": {
+            "$ref": "#/$defs/UnitDto"
+          },
+          "type": "array"
+        },
+        "workspace": {
+          "$ref": "#/$defs/WorkspaceDto"
+        }
+      },
+      "required": [
+        "workspace",
+        "active_run",
+        "result",
+        "task_text",
+        "run_id",
+        "units",
+        "pending_confirms",
+        "pending_answers",
+        "last_seq",
+        "session",
+        "pending_resume"
+      ],
+      "type": "object"
+    },
+    "SpecDto": {
+      "additionalProperties": true,
+      "properties": {
+        "hash": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "ready": {
+          "type": "boolean"
+        },
+        "slug": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "slug",
+        "path",
+        "hash",
+        "ready"
+      ],
+      "type": "object"
+    },
+    "SubmitDto": {
+      "additionalProperties": true,
+      "properties": {
+        "run_id": {
+          "type": "string"
+        },
+        "session": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "workspace_id",
+        "session",
+        "unit"
+      ],
+      "type": "object"
+    },
+    "TaskHistoryDto": {
+      "additionalProperties": true,
+      "properties": {
+        "history": {
+          "items": {
+            "$ref": "#/$defs/TaskHistoryRowDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "history"
+      ],
+      "type": "object"
+    },
+    "TaskHistoryRowDto": {
+      "additionalProperties": true,
+      "properties": {
+        "artifacts": {
+          "type": "integer"
+        },
+        "ended_at": {
+          "type": "number"
+        },
+        "error": {
+          "type": "string"
+        },
+        "isolated": {
+          "type": "boolean"
+        },
+        "run_id": {
+          "type": "string"
+        },
+        "started_at": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string"
+        },
+        "task_text": {
+          "type": "string"
+        },
+        "worktree_path": {
+          "type": "string"
+        },
+        "ws_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "ws_id",
+        "task_text",
+        "status",
+        "started_at",
+        "ended_at",
+        "artifacts",
+        "error",
+        "isolated",
+        "worktree_path"
+      ],
+      "type": "object"
+    },
+    "TicketListDto": {
+      "additionalProperties": true,
+      "properties": {
+        "spec": {
+          "type": "string"
+        },
+        "tickets": {
+          "items": {
+            "$ref": "#/$defs/ImplTicketDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "tickets",
+        "spec"
+      ],
+      "type": "object"
+    },
+    "TraceListDto": {
+      "additionalProperties": true,
+      "properties": {
+        "rows": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "rows"
+      ],
+      "type": "object"
+    },
+    "TrajectoryDto": {
+      "additionalProperties": true,
+      "properties": {
+        "rounds": {
+          "items": {
+            "$ref": "#/$defs/TrajectoryRoundDto"
+          },
+          "type": "array"
+        },
+        "sessions": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "rounds",
+        "sessions"
+      ],
+      "type": "object"
+    },
+    "TrajectoryRoundDto": {
+      "additionalProperties": true,
+      "properties": {
+        "artifacts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "fragments": {
+          "items": {
+            "$ref": "#/$defs/RoundFragmentDto"
+          },
+          "type": "array"
+        },
+        "parallel": {
+          "type": "boolean"
+        },
+        "round": {
+          "type": "integer"
+        },
+        "session": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "ts": {
+          "type": "number"
+        },
+        "user_text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "round",
+        "user_text",
+        "summary",
+        "ts",
+        "artifacts",
+        "parallel",
+        "fragments",
+        "session"
+      ],
+      "type": "object"
+    },
+    "UnitDto": {
+      "additionalProperties": true,
+      "properties": {
+        "domain_id": {
+          "type": "string"
+        },
+        "failure_class": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "unit_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "domain_id",
+        "status",
+        "failure_class"
+      ],
+      "type": "object"
+    },
+    "UnitSessionDto": {
+      "additionalProperties": true,
+      "properties": {
+        "bound_rounds": {
+          "items": {
+            "$ref": "#/$defs/BoundRoundDto"
+          },
+          "type": "array"
+        },
+        "files": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "groups": {
+          "items": {
+            "$ref": "#/$defs/UnitSessionGroupDto"
+          },
+          "type": "array"
+        },
+        "meta": {
+          "type": "object"
+        },
+        "unit_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "files",
+        "groups",
+        "meta",
+        "bound_rounds"
+      ],
+      "type": "object"
+    },
+    "UnitSessionGroupDto": {
+      "additionalProperties": true,
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "messages": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "round": {
+          "type": "integer"
+        },
+        "state": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "ts": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "file",
+        "round",
+        "state",
+        "status",
+        "ts",
+        "messages"
+      ],
+      "type": "object"
+    },
+    "WorkspaceDto": {
+      "additionalProperties": true,
+      "properties": {
+        "auto_confirm": {
+          "type": "boolean"
+        },
+        "folder": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "path",
+        "name",
+        "auto_confirm",
+        "status",
+        "folder"
+      ],
+      "type": "object"
+    },
+    "WorkspaceListDto": {
+      "additionalProperties": true,
+      "properties": {
+        "folders": {
+          "items": {
+            "$ref": "#/$defs/FolderDto"
+          },
+          "type": "array"
+        },
+        "workspaces": {
+          "items": {
+            "$ref": "#/$defs/WorkspaceDto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "workspaces",
+        "folders"
+      ],
+      "type": "object"
+    },
+    "WorktreeActionResultDto": {
+      "additionalProperties": true,
+      "properties": {
+        "files": {
+          "type": "integer"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ok",
+        "files",
+        "path"
+      ],
+      "type": "object"
+    },
+    "WorktreeConflictDto": {
+      "additionalProperties": true,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "WorktreeFileDto": {
+      "additionalProperties": true,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "path"
+      ],
+      "type": "object"
+    },
+    "WorktreeOverlapDto": {
+      "additionalProperties": true,
+      "properties": {
+        "paths": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "run_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "paths"
+      ],
+      "type": "object"
+    },
+    "WorktreeReviewDto": {
+      "additionalProperties": true,
+      "properties": {
+        "applicable": {
+          "type": "boolean"
+        },
+        "apply_error": {
+          "type": "string"
+        },
+        "conflicts": {
+          "items": {
+            "$ref": "#/$defs/WorktreeConflictDto"
+          },
+          "type": "array"
+        },
+        "diff": {
+          "type": "string"
+        },
+        "files": {
+          "items": {
+            "$ref": "#/$defs/WorktreeFileDto"
+          },
+          "type": "array"
+        },
+        "overlaps": {
+          "items": {
+            "$ref": "#/$defs/WorktreeOverlapDto"
+          },
+          "type": "array"
+        },
+        "path": {
+          "type": "string"
+        },
+        "run_id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "path",
+        "status",
+        "files",
+        "diff",
+        "applicable",
+        "apply_error",
+        "conflicts",
+        "overlaps"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WUXING REST DTO contract (generated)",
+  "type": "object"
+}

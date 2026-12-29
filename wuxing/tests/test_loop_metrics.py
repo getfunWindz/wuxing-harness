@@ -31,6 +31,9 @@ def test_second_run_cache_hits_reflected():
     e1.run_task("写一封请假邮件")
     e2 = Engine(cfg=EngineConfig(use_real_shape=False), workdir=wd,
                 auto_confirm=True)
+    # 4B-2：mock 形状不落盘——测试显式共享首跑的内存形状（缓存机制不变）
+    for key, dag in e1.shape_cache.entries().items():
+        e2.shape_cache.put(key, dag)
     res = e2.run_task("写一封请假邮件")
     m = res.metrics["cache"]
     assert m["shape"]["hits"] >= 1, m

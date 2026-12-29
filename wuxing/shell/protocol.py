@@ -18,6 +18,9 @@ SHELL_ALLOWED_IMPORTS = (
     "wuxing.atomic_write",
     "wuxing.credentials",
     "wuxing.providers_catalog",
+    # 模型预设（2026-11-14）：只读数据模块（无引擎内部依赖）——
+    # 设置面展示预设默认值与支持的思考档位
+    "wuxing.model_presets",
     # M7 #8（A3）：重启后挂起恢复——壳需读 task_state.json（state.py 的
     # save/load 数据模型，公开产物；经集中评审登记）
     "wuxing.state",

@@ -41,8 +41,11 @@ async function backfillTitles(deps: SessionRailDeps,
                               sessions: readonly SessionDto[]): Promise<void> {
   const limit = Math.max(0, deps.titleLimit ?? 8);
   const concurrency = Math.max(1, deps.titleConcurrency ?? 2);
+  // 2026-11-14：优先补齐最新会话（mtime 降序）——旧实现按文件名序，
+  // 历史未命名会话会挤掉刚创建的任务。
   const pending = sessions
     .filter((s) => s.title.trim() === "")
+    .sort((a, b) => (b.mtime ?? 0) - (a.mtime ?? 0))
     .slice(0, limit);
   let idx = 0;
   const worker = async (): Promise<void> => {

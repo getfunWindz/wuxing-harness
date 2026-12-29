@@ -101,6 +101,9 @@ def build_report(units, artifacts, metrics=None) -> str:
         _fc = getattr(u, "failure_class", "") or ""
         if _fc in _CLASS_LABEL:
             mark += f"（{_CLASS_LABEL[_fc]}）"
+        _err = str(getattr(u, "error", "") or "").strip()
+        if u.status in ("failed", "rejected") and _err:
+            mark += f"（{_err[:120]}）"
         lines.append(f"- {u.unit_id} [{u.domain_id}] {u.status}{mark}")
     _fails = {"provider": 0, "budget": 0, "stalled": 0}
     for u in units:

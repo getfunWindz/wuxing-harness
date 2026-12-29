@@ -49,4 +49,5 @@ def test_shape_quality_trace_event_on_build(tmp_path):
             (pathlib.Path(tmp_path) / ".wuxing" / "trace.jsonl")
             .read_text(encoding="utf-8").splitlines() if line.strip()]
     ev = [r for r in rows if r.get("event") == "shape_quality"]
-    assert ev and ev[-1].get("nodes") == len(frags)
+    shaped = [f for f in frags if not f.get("goal")]
+    assert ev and ev[-1].get("nodes") == len(shaped)

@@ -143,7 +143,8 @@ def test_ticket_external_done_dep_seeded(tmp_path):
         pathlib.Path(tmp_path) / ".wuxing" / "conversation-w.jsonl")
     res = eng.run_task("交给执行", on_event=[].append, conversation=conv)
     fids = {f["fragment_id"] for f in captured["frags"]}
-    assert fids == {"F-T2", "F-T2-v"}            # 仅活跃票构建 DAG
+    assert {"F-T2", "F-T2-v"} <= fids       # 仅活跃票构建 DAG
+    assert "F-verify-goal" in fids           # P2-B：票据 DAG + 目标终态验收
     seed = captured.get("seed") or {}
     assert seed["F-T1-v"].status == "ok"         # 外部已完成声明（验收通过语义）
     assert "外部已完成依赖" in res.report
@@ -197,6 +198,8 @@ def test_ticket_run_builds_dag_and_writes_back(tmp_path):
     assert "[票据编排]" in res.report
     fids = {f["fragment_id"] for f in res.fragments}
     assert {"F-T1", "F-T1-v"} <= fids
+    # P2-B：ticket 路径同样接目标终态验收门
+    assert "F-verify-goal" in fids
     from wuxing.tickets import load
     t = load(tmp_path)[0]
     assert t["status"] in ("done", "failed")      # 已回写（不再 running/ready）
@@ -217,9 +220,9 @@ def test_map_usable_executes_with_digest(tmp_path):
     captured = {}
     orig = eng._build_fragments
 
-    def _spy(text):
+    def _spy(text, *args, **kwargs):
         captured["text"] = text
-        return orig(text)
+        return orig(text, *args, **kwargs)
 
     eng._build_fragments = _spy
     from wuxing.conversation import ConversationState
@@ -501,7 +504,7 @@ def test_ticket_pending_then_confirm_writes_back(tmp_path):
     eng, conv = _ticket_ready_setup(tmp_path)
     eng.orchestrator.run = lambda pending, task_text, **kw: [
         UnitResult(unit_id=f["fragment_id"], domain_id=f["domain"],
-                   status="ok" if f["domain"] == "execute"
+                   status="ok" if (f["domain"] == "execute" or f.get("goal"))
                    else "needs_confirm") for f in pending]
     eng.run_task("交给执行", on_event=[].append, conversation=conv)
     assert tickets.find(tmp_path, "T-1")["status"] == "running"

@@ -31,9 +31,9 @@ def test_state_root_separation(tmp_path):
     assert (main / "manifest.json").is_file()
     assert not (wt / "manifest.json").exists()
     # 文件操作 → worktree（mock 产物 + 契约报告归档仍在 worktree，模型可读回）
-    assert (wt / "mock-plan.md").is_file()
+    assert (wt / "mock-result.md").is_file()
     assert list((wt / ".wuxing" / "reports").glob("*-result.md"))
-    assert not (main / "mock-plan.md").exists()
+    assert not (main / "mock-result.md").exists()
     assert not (main / ".wuxing" / "reports").exists()
 
 

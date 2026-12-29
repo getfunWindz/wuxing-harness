@@ -67,7 +67,9 @@ class _ProbeLlm:
 
 def _mk_engine(tmp):
     wd = pathlib.Path(tmp)
-    eng = Engine(workdir=wd, llm=_ProbeLlm(), auto_confirm=True)
+    from wuxing.config import EngineConfig
+    eng = Engine(workdir=wd, llm=_ProbeLlm(), auto_confirm=True,
+                 cfg=EngineConfig(speed_tier="normal"))
     eng.shape_cache.put("写一份季度报告", {
         "nodes": [{"id": "n1", "text": "撰写报告", "domain": {"写作": 0.9},
                    "trades": [], "complexity": "low", "deliverable": "text",

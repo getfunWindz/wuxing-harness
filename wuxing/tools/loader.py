@@ -12,7 +12,7 @@ from wuxing.tools.mcp_bridge import load_mcp_tools
 from wuxing.tools.run_tests_tool import RunTestsTool
 from wuxing.tools.search_tools import GlobTool, GrepTool
 from wuxing.tools.session_tools import SessionSearchTool
-from wuxing.tools.skill_tool import LoadSkillTool
+from wuxing.tools.skill_tool import InstallSkillTool, LoadSkillTool, SearchSkillsTool
 from wuxing.tools.todo_tool import TodoWriteTool
 
 logger = logging.getLogger(__name__)
@@ -48,6 +48,7 @@ def load_tools(ws, cfg: ToolLoaderConfig = None, skills=None,
                  tool_search_enabled: bool = True,
                  tool_search_threshold: int = 20,
                  mcp_always_load=(),
+                 skill_load_max_chars: int = 12000,
                  web_fetch=None,
                  code_mode=None,
                  browser=None) -> ToolRegistry:
@@ -75,7 +76,10 @@ def load_tools(ws, cfg: ToolLoaderConfig = None, skills=None,
                                               sandbox_enabled=sandbox_enabled,
                                               sandbox_mode=sandbox_mode,
                                               container_template=sandbox_container_template),
-                                 LoadSkillTool(skills)]
+                                 LoadSkillTool(skills,
+                                               max_chars=skill_load_max_chars),
+                                 SearchSkillsTool(skills),
+                                 InstallSkillTool(skills)]
     if web_fetch is not None:
         tools.append(web_fetch)  # E2-5：条件注册（未启用不注册——工具面最小化）
     if code_mode is not None:

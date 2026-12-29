@@ -159,3 +159,21 @@ def test_switch_asks_user_in_manual_confirm_mode():
     results2, seen2, _ = _mk(auto_confirm=True)
     assert results2[0].status == "ok" and seen2 == ["F-1"], \
         "headless 模式自动切换并新开会话执行"
+
+
+def test_context_window_uses_preset_for_known_model():
+    from wuxing.context_window import resolve_context_window
+    assert resolve_context_window("deepseek/deepseek-flash") == 1_000_000
+    assert resolve_context_window({"type": "openai", "model": "glm-5.3"}) == 1_000_000
+
+
+def test_context_window_explicit_beats_preset():
+    from wuxing.context_window import resolve_context_window
+    assert resolve_context_window(
+        {"model": "deepseek-flash", "context_window": 123456}) == 123456
+
+
+def test_context_window_user_table_beats_preset():
+    from wuxing.context_window import resolve_context_window
+    assert resolve_context_window(
+        "deepseek:deepseek-flash", {"deepseek-flash": 64000}) == 64000

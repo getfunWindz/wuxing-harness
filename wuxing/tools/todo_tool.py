@@ -26,7 +26,7 @@ class TodoWriteTool(Tool):
     def description(self):
         return ("更新本单元的自查清单（整表替换：每次传全表，不做部分更新）。"
                 "多步工作时用它保持进度自组织；状态 pending/in_progress/completed。"
-                "**清单不参与完成判定、不代表计划变更**——完成仍以落盘物证与验证为准；"
+                "清单不参与完成判定、不代表计划变更——完成仍以落盘物证与验证为准；"
                 f"短表优先（≤{MAX_TODO_ITEMS} 项，每项一行 ≤{MAX_TODO_ITEM_CHARS} 字符）。")
 
     def input_schema(self):

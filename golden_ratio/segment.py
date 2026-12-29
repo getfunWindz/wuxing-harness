@@ -64,7 +64,8 @@ def _softmax_share(nodes, shape, cfg, dag=None):
     return [e / total for e in exps]
 
 
-def segment(dag, shape, llm, cfg=None, hierarchical=None, task_text=""):
+def segment(dag, shape, llm, cfg=None, hierarchical=None, task_text="",
+            cut_hook=None):
     if cfg is None:
         from golden_ratio.config import AlgorithmConfig
         cfg = AlgorithmConfig()
@@ -101,6 +102,22 @@ def segment(dag, shape, llm, cfg=None, hierarchical=None, task_text=""):
             blocks = _validate_groups(llm.merge_nodes(metas), dag)
         else:
             blocks = _merge_group(metas, cfg, level=shape.difficulty)
+        # 切割仲裁钩（Phase 3，默认 None）：只允许在相邻块边界合并；
+        # 任何异常/非法分组都回退机械 blocks，不阻断分割。
+        if cut_hook is not None:
+            try:
+                proposed = cut_hook(blocks, metas, cfg, task_text,
+                                    shape.difficulty)
+                if proposed:
+                    # 分层分割时 groups 可能只是 DAG 的一段——按当前组子图
+                    # 校验覆盖/无环，避免整图校验误拒。
+                    ids = {n.id for n in g}
+                    sub = DAG(nodes=list(g),
+                              edges=[(a, b) for a, b in dag.edges
+                                     if a in ids and b in ids])
+                    blocks = _validate_groups(proposed, sub)
+            except Exception:
+                pass
         for block in blocks:
             block_nodes = [n for n in g if n.id in block]
             # 聚合领域分布（软路由前提：Σ=1，保留分布形状而非 argmax 单值）

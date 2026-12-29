@@ -20,6 +20,9 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 PORT = 8833
+LOG_DIR = ROOT / "real_test" / "logs"
+LOG_KEEP = 20
+LOG_MAX_BYTES = 50 * 1024 * 1024
 EDGE_DEFAULT = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
 
 # (套件名, 步骤列表)；步骤 = "restart" | "restart restore" | "node <脚本> [参数…]"
@@ -47,6 +50,9 @@ SUITES = [
     ("a11y", ["restart", "node check_a11y.js"]),          # T-3：无障碍基线（键盘链/弹层语义/名称/对比度）
     ("failure_class", ["restart", "node check_failure_class.js"]),  # S1-C：失败分类呈现/自动重试痕迹
     ("mobile", ["restart", "node mobile_check.js"]),  # O5 T4-A：移动视口适配
+    ("dag_ledger", ["restart", "node check_dag_ledger.js"]),  # Wave3：账本查看/replan
+    ("think_scroll", ["restart", "node check_think_scroll.js"]),  # 2026-12-08：思考链内滚/折叠空间
+    ("provider_keys", ["restart", "node check_provider_keys.js"]),  # 2026-12-08：供应商多 API
 ]
 
 
@@ -62,6 +68,37 @@ def prune_batches(art_root, keep: int = 20) -> int:
         return int(prune_dirs(art_root, "*", keep).get("removed", 0))
     except Exception:
         # 清理失败不阻断 E2E 结果（护城河不是生命线）
+        return 0
+
+
+class _Tee:
+    """把 stdout/stderr 同时写到控制台与日志文件。"""
+
+    def __init__(self, stream, handle):
+        self._stream = stream
+        self._handle = handle
+
+    def write(self, data):
+        self._stream.write(data)
+        self._handle.write(data)
+
+    def flush(self):
+        self._stream.flush()
+        self._handle.flush()
+
+
+def prune_logs(log_dir: pathlib.Path, keep: int = LOG_KEEP) -> int:
+    """保留最近 keep 份 e2e-*.log；返回删除数（失败静默）。"""
+    try:
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
+        from wuxing.cleanup import prune_dir
+        return int(
+            prune_dir(
+                log_dir, "e2e-*.log", keep, LOG_MAX_BYTES
+            ).get("removed", 0)
+        )
+    except Exception:
         return 0
 
 
@@ -107,22 +144,7 @@ def _run_suite(name: str, steps: list, art: pathlib.Path,
     return code
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser(description="壳 E2E 全量 runner")
-    ap.add_argument("--only", nargs="*", default=None,
-                    help="只跑指定套件（名称前缀匹配）")
-    ap.add_argument("--retry-failed", type=int, default=0,
-                    help="失败套件重跑次数（CI 慢环境用；默认 0=严格）")
-    ap.add_argument("--allow-flaky", nargs="*", default=None,
-                    help="已知环境敏感 flake：失败不阻断（仍运行并记录；默认严格）")
-    ap.add_argument("--list", action="store_true", help="列出套件")
-    args = ap.parse_args()
-
-    if args.list:
-        for name, _steps in SUITES:
-            print(name)
-        return 0
-
+def _execute(args, ts: str) -> int:
     edge = _edge_path()
     if not pathlib.Path(edge).is_file():
         print(f"前置缺失：浏览器未找到（{edge}）——设置 EDGE_PATH 或安装 Edge", file=sys.stderr)
@@ -138,8 +160,6 @@ def main() -> int:
         print("没有匹配的套件（--list 查看清单）", file=sys.stderr)
         return 2
 
-    # 产物目录命名用本机时间戳（展示用途；非时间语义计算）——保持本地时区
-    ts = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S")
     art = HERE / ".runtime" / "artifacts" / ts
     art.mkdir(parents=True, exist_ok=True)
 
@@ -185,6 +205,39 @@ def main() -> int:
     if failed:
         print("失败：" + ", ".join(failed))
     return 1 if failed else 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="壳 E2E 全量 runner")
+    ap.add_argument("--only", nargs="*", default=None,
+                    help="只跑指定套件（名称前缀匹配）")
+    ap.add_argument("--retry-failed", type=int, default=0,
+                    help="失败套件重跑次数（CI 慢环境用；默认 0=严格）")
+    ap.add_argument("--allow-flaky", nargs="*", default=None,
+                    help="已知环境敏感 flake：失败不阻断（仍运行并记录；默认严格）")
+    ap.add_argument("--list", action="store_true", help="列出套件")
+    args = ap.parse_args()
+
+    if args.list:
+        for name, _steps in SUITES:
+            print(name)
+        return 0
+
+    # 产物目录与采集日志共用时间戳；日志落 real_test/logs（gitignored，保留 20）
+    ts = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S")
+    log_path = LOG_DIR / f"e2e-{ts}.log"
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    old_out, old_err = sys.stdout, sys.stderr
+    with log_path.open("w", encoding="utf-8", errors="replace") as handle:
+        sys.stdout = _Tee(old_out, handle)
+        sys.stderr = _Tee(old_err, handle)
+        try:
+            code = _execute(args, ts)
+            print(f"E2E_STATUS={'PASS' if code == 0 else 'FAIL'}")
+        finally:
+            sys.stdout, sys.stderr = old_out, old_err
+    prune_logs(LOG_DIR)
+    return code
 
 
 if __name__ == "__main__":

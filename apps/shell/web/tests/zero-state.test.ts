@@ -24,3 +24,10 @@ test("deriveZeroState：选择优先于意图（Bug#1）", () => {
 test("deriveZeroState：空会话是合法会话视图（不弹 hero）", () => {
   assert.equal(deriveZeroState({ activeSession: "empty-sess", newSession: false, taskEmpty: true, sessionHasContent: false }), false);
 });
+
+test("deriveZeroState：提交在途不回闪 hero（Bug#2）", () => {
+  assert.equal(deriveZeroState({
+    activeSession: null, newSession: false, taskEmpty: true,
+    sessionHasContent: false, submitting: true,
+  }), false);
+});

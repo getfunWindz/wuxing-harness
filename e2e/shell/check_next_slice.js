@@ -228,6 +228,12 @@ function check(name, pass, detail) {
   check("A4 碎片卡（min-height 108 / 圆角 12 / 可点）",
         !!cardStyle && cardStyle.minH === "108px" && cardStyle.radius === "12px"
         && cardStyle.cursor === "pointer", JSON.stringify(cardStyle));
+  const rowGap = await page.evaluate(() => {
+    const host = document.querySelector(".stream-timeline")
+      ?? document.querySelector(".stream-rows");
+    return host ? getComputedStyle(host).rowGap : null;
+  });
+  check("unit cards spaced (row-gap >= 10px)", rowGap === "10px", { rowGap });
   // 点击展开（跨全宽 + 详情面板）
   // 轮次化（2026-09-21）：完成态过程组默认收起——先展开过程组，再点击碎片卡
   // E2E 加固（2026-09-30）：展开是异步渲染——先确认卡片已可见（尺寸 > 0），
@@ -269,9 +275,38 @@ function check(name, pass, detail) {
     const pick = (s) => { const el = document.querySelector(s); if (!el) return null; const cs = getComputedStyle(el); return cs.gridColumnStart + "/" + cs.gridColumnEnd; };
     return { result: pick(".result-card"), think: pick(".think-block") };
   });
-  check("A4 全宽卡（结果/思维链 1/-1）",
-        spanStyles.result === "1/-1" && (spanStyles.think === null || spanStyles.think === "1/-1"),
-        JSON.stringify(spanStyles));
+  check("A4 全宽卡（结果 1/-1）",
+        spanStyles.result === "1/-1", JSON.stringify(spanStyles));
+  // 2026-11-14：阶段卡（思维链折叠 + 模型摘要 + 点击展开）
+  const stageBefore = await page.evaluate(() => {
+    const card = document.querySelector(".stage-card");
+    return {
+      exists: !!card,
+      open: card ? card.classList.contains("open") : null,
+      head: card ? (card.querySelector(".stage-head")?.textContent || "") : "",
+    };
+  });
+  check("P1 阶段卡折叠且带模型摘要",
+        stageBefore.exists && stageBefore.open === false
+        && stageBefore.head.includes("查看仓库结构并生成统计脚本"),
+        JSON.stringify(stageBefore));
+  if (stageBefore.exists && stageBefore.open === false) {
+    await mouseClick('[data-st^="stage:"]');
+    await sleep(400);
+    const stageAfter = await page.evaluate(() => {
+      const card = document.querySelector(".stage-card");
+      const think = card ? card.querySelector(".think-block") : null;
+      return {
+        open: card ? card.classList.contains("open") : null,
+        think: think ? getComputedStyle(think).display : null,
+        text: think ? (think.textContent || "") : "",
+      };
+    });
+    check("P1 点击阶段卡展开全部思维链",
+          stageAfter.open === true && stageAfter.think !== null
+          && stageAfter.text.includes("先查看仓库结构"),
+          stageAfter);
+  }
 
   // A10 安全拦截卡 + FSC 提示行（M7 挂账 B 关闭）
   const safetyInfo = await page.evaluate(() => {
@@ -292,6 +327,28 @@ function check(name, pass, detail) {
   check("A10 FSC 提示行（审查 + 切换）",
         safetyInfo.fsc.some((s) => s.includes("审查")) && safetyInfo.fsc.some((s) => s.includes("切换")),
         safetyInfo.fsc.join("|"));
+  check("4B-4 计划复用 / 上下文清单提示行",
+        safetyInfo.fsc.some((s) => s.includes("计划复用"))
+          && safetyInfo.fsc.some((s) => s.includes("上下文清单")),
+        safetyInfo.fsc.join("|"));
+  // 最后一轮：上下文清单默认折叠，真实鼠标点开详情（层/前缀/省略/取回）
+  await mouseClick('[data-st^="context-manifest:"]');
+  await sleep(350);
+  const manifestDetail = await page.evaluate(() => {
+    const head = document.querySelector('[data-st^="context-manifest:"]');
+    const fold = head ? head.closest(".notice-fold") : null;
+    const body = document.querySelector('[data-st^="context-manifest:"][data-st$="-body"]');
+    return {
+      open: !!(fold && fold.classList.contains("open")),
+      text: body ? (body.textContent || "") : "",
+    };
+  });
+  check("最后一轮 上下文清单展开详情（默认折叠 → 真实鼠标展开）",
+        manifestDetail.open
+          && manifestDetail.text.includes("前缀指纹")
+          && manifestDetail.text.includes("fp-demo-1234")
+          && manifestDetail.text.includes("system 2000"),
+        manifestDetail);
   check("状态显示完成", meta.includes("完成"), meta);
   check("结果含 mock 报告", report.includes("mock 报告"), report.slice(0, 40));
   check("无 pageerror", pageErrors.length === 0, pageErrors.join("; "));
@@ -619,15 +676,7 @@ function check(name, pass, detail) {
   check("P2-M3 待确认列表（2 卡 + 批量条）", pendingSeen && batchVisible,
     `rows=${pendingSeen} batch=${batchVisible}`);
 
-  await mouseClick('[data-st="confirm-reject:C-2"]');
-  await sleep(250);
-  const rejectGuarded = await page.evaluate(() => ({
-    bad: document.querySelector('[data-st="confirm-reason:C-2"]')?.classList.contains("bad") ?? false,
-    rows: document.querySelectorAll(".stream-confirm-row").length,
-  }));
-  check("P2-M3 驳回理由必填（空理由不提交）",
-    rejectGuarded.bad && rejectGuarded.rows === 2, JSON.stringify(rejectGuarded));
-
+  // 2026-12-08：拒绝原因可选——空原因直接提交（在下文单条驳回处验证）
   const approveSeal = await page.evaluate(() => {
     const btn = document.querySelector('[data-st="confirm-approve:C-1"]');
     const seal = btn ? btn.querySelector(".seal-stamp") : null;
@@ -662,9 +711,7 @@ function check(name, pass, detail) {
 
   let rejectedSeen = false;
   for (let attempt = 0; attempt < 3 && !rejectedSeen; attempt++) {
-    await page.click('[data-st="confirm-reason:C-2"]', { clickCount: 3 });
-    await page.type('[data-st="confirm-reason:C-2"]', "不完整");
-    await mouseClick('[data-st="confirm-reject:C-2"]');
+    await mouseClick('[data-st="confirm-reject:C-2"]');   // 空原因（原因可选）
     rejectedSeen = await waitFor(async () => await page.evaluate(() =>
       (document.querySelector('[data-st="confirm-resolved:C-2"]')?.textContent || "").includes("已驳回")), 2000);
   }
@@ -677,8 +724,8 @@ function check(name, pass, detail) {
   const logReject = readLog().at(-1);
   check("P2-M3 单条驳回（已决理由 + 任务失败）",
     rejectedSeen && resultTitle.includes("失败"), `${rejectedSeen} | ${resultTitle}`);
-  check("P2-M3 单条驳回（服务端 pending 空 + 理由落盘）",
-    rejectServer && logReject?.reason === "不完整" && logReject?.items?.[0]?.[1] === false,
+  check("P2-M3 单条驳回（服务端 pending 空 + 空理由落盘）",
+    rejectServer && logReject?.reason === "" && logReject?.items?.[0]?.[1] === false,
     JSON.stringify(logReject));
 
   // 场景二：批量批准（勾选两卡）

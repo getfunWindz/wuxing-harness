@@ -32,3 +32,15 @@ def test_plan_kw_not_stolen_by_execute():
 def test_execute_only_when_clear():
     # 无验证/规划词的纯实现 → execute
     assert route_fragment("编写用户系统的后端代码") == "execute"
+
+
+def test_verify_keyword_hedge_and_check_route_to_verify():
+    """P1：核对/核验/是否符合 属验证语义（工作区三 F-0007 实测漏词）。"""
+    assert route_fragment(
+        "核对 mp4 文件格式、可播放性、时长与分辨率是否符合要求") == "verify"
+    assert route_fragment("核验产物是否满足交付标准") == "verify"
+
+
+def test_user_acceptance_standard_not_stolen_by_verify():
+    """P1 回归：不把裸“验收”加入 verify，避免抢走 user 的验收标准。"""
+    assert route_fragment("定义用户验收标准与体验要求") == "user"

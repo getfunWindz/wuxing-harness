@@ -66,10 +66,11 @@ def test_engine_references_reach_prompt(tmp_path, monkeypatch):
     orig = pb.build_prompt
 
     def spy(domain, params, task_projected, deliverables, heartbeat=False,
-            references_text=""):
+            references_text="", language="zh"):
         seen.append(references_text)
         return orig(domain, params, task_projected, deliverables,
-                    heartbeat=heartbeat, references_text=references_text)
+                    heartbeat=heartbeat, references_text=references_text,
+                    language=language)
 
     monkeypatch.setattr(pb, "build_prompt", spy)
     from wuxing.engine import Engine

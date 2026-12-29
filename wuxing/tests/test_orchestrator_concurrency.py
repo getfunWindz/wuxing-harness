@@ -58,3 +58,51 @@ def test_wide_dag_concurrency_mock():
     """4 独立单元：parallel=1 严格串行（=1）；parallel=4 必须满并发（=4，屏障证据）。"""
     assert _bench(1) == 1, "串行必须严格 1"
     assert _bench(4) == 4, "并发必须真正同时执行 4 个单元（屏障放行）"
+
+
+class _TimedRunner:
+    """记录每个单元开始时间；按 unit_id 延迟（连续调度证据）。"""
+    emit_event = None
+
+    def __init__(self, starts, lock):
+        self.starts = starts
+        self.lock = lock
+
+    def run_unit(self, unit_id, domain_id, params, resume_session=None,
+                 bypass_confirm=False, continue_from=None, cancel=None,
+                 llm_candidate=0):
+        with self.lock:
+            self.starts[unit_id] = time.perf_counter()
+        delay = 0.30 if unit_id == "A" else 0.05
+        time.sleep(delay)
+        return UnitResult(unit_id=unit_id, domain_id=domain_id, status="ok")
+
+
+def _timed_starts(continuous: bool) -> tuple:
+    cfg = EngineConfig(max_parallel_units=2,
+                       continuous_scheduling_enabled=continuous)
+    ws = Workspace(pathlib.Path(tempfile.mkdtemp()))
+    starts: dict = {}
+    lock = threading.Lock()
+    o = Orchestrator(cfg, DomainRegistry(cfg), ws, None, [])
+    o._make_runner = lambda: _TimedRunner(starts, lock)
+    frags = [
+        {"fragment_id": "A", "domain": "execute", "deps": [], "text": "A"},
+        {"fragment_id": "B", "domain": "execute", "deps": [], "text": "B"},
+        {"fragment_id": "C", "domain": "execute", "deps": ["B"], "text": "C"},
+    ]
+    t0 = time.perf_counter()
+    o.run(frags, "bench")
+    return t0, starts
+
+
+def test_continuous_scheduling_refills_before_wave_end():
+    t0, starts = _timed_starts(True)
+    assert starts["C"] - t0 < 0.25, \
+        f"C 应在 A 结束前补位（实测 C@{starts['C'] - t0:.2f}s）"
+
+
+def test_wave_scheduling_waits_for_whole_batch_when_disabled():
+    t0, starts = _timed_starts(False)
+    assert starts["C"] - t0 >= 0.28, \
+        f"关闭连续调度时 C 应等 A+B 整波（实测 C@{starts['C'] - t0:.2f}s）"

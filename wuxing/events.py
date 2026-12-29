@@ -128,6 +128,28 @@ class FscSwitch:
 
 
 @dataclass
+class PlanReused:
+    """4B-4：计划记忆命中（A0）——壳内最小提示行可见。"""
+    unit_id: str
+    domain_id: str = "plan"
+    artifact: str = ""
+    goal: str = ""
+
+
+@dataclass
+class ContextManifestReady:
+    """4B-4：一次投影的上下文清单（看到/省略/取回；壳内最小提示行）。"""
+    unit_id: str
+    domain_id: str
+    profile: str = ""
+    prefix_fp: str = ""
+    total_tokens: int = 0
+    omitted: list = field(default_factory=list)
+    retrieval: list = field(default_factory=list)
+    layer_sizes: dict = field(default_factory=dict)
+
+
+@dataclass
 class UnitReasoning:
     """R4-3：单元思维链事件（LLM 轮次 reasoning 文本——展示/观测用，
     不参与模型消息构造；每轮一条，文本封顶截断）。"""
@@ -148,6 +170,30 @@ class UnitReasoningDelta:
     domain_id: str
     round: int = 0
     text: str = ""
+
+
+@dataclass
+class UnitSummary:
+    """2026-11-14：阶段（单元）思维摘要——壳折叠卡头；LLM 失败回退机械摘要。"""
+    unit_id: str
+    domain_id: str
+    summary: str
+    source: str = "llm"   # "llm" | "mechanical"
+
+
+@dataclass
+class UsageUpdated:
+    """2026-11-14：每次 LLM 调用后的 usage 增量（壳顶栏实时指标源）。
+
+    增量语义（非累计）：前端 reducer 自行累加；并发碎片各发各的，不互相覆盖。
+    """
+    unit_id: str
+    domain_id: str
+    input: int = 0
+    output: int = 0
+    cache_read: int = 0
+    cache_write: int = 0
+    reasoning_tokens: int = 0
 
 
 @dataclass

@@ -14,6 +14,7 @@ import {
   deriveFragmentDomains,
   deriveFscSummary,
   deriveRecoveryActions,
+  deriveStageSummary,
   deriveTopbarAttrs,
   deriveWorkspaceChips,
   domainLabel,
@@ -21,7 +22,7 @@ import {
   isInternalArtifact,
   isOutsideWorkspace,
   normalizeTopbarVisible,
-  rejectReasonMissing,
+  prefValueChanged,
   shouldShowOnboard,
   shouldSubmit,
   statusLabel,
@@ -44,13 +45,6 @@ test("buildConfirmItems：单元集合 → [unit_id, approve] 对", () => {
   assert.deepEqual(buildConfirmItems(["u1", "u2"], true), [["u1", true], ["u2", true]]);
   assert.deepEqual(buildConfirmItems(["u3"], false), [["u3", false]]);
   assert.deepEqual(buildConfirmItems([], true), []);
-});
-
-test("rejectReasonMissing：驳回理由必填（trim 后为空即缺失）", () => {
-  assert.equal(rejectReasonMissing(""), true);
-  assert.equal(rejectReasonMissing("   "), true);
-  assert.equal(rejectReasonMissing("不完整"), false);
-  assert.equal(rejectReasonMissing("  不完整  "), false);
 });
 
 test("deriveWorkspaceChips：激活标记", () => {
@@ -319,4 +313,50 @@ test("shouldShowOnboard：零态且无记账才显示（T-6）", () => {
   assert.equal(shouldShowOnboard({ heroVisible: true, done: true }), false);
   assert.equal(shouldShowOnboard({ heroVisible: false, done: false }), false);
   assert.equal(shouldShowOnboard({ heroVisible: false, done: true }), false);
+});
+
+test("顶栏：运行中优先实时 usage（tokens/calls/CH）", () => {
+  const state = {
+    ...INITIAL_TASK_STATE,
+    workspaceId: "w",
+    runId: "r",
+    status: "running" as const,
+    result: null,
+    liveUsage: {
+      input: 300, output: 30, cacheRead: 160, cacheWrite: 0,
+      calls: 2, latestInput: 200, latestCacheRead: 100,
+    },
+  };
+  const attrs = deriveTopbarAttrs([], state, null, 0.42, "normal");
+  const byKey = new Map(attrs.map((a) => [a.key, a.value]));
+  assert.equal(byKey.get("tokensIn"), "300");
+  assert.equal(byKey.get("tokensOut"), "30");
+  assert.equal(byKey.get("calls"), "2");
+  assert.equal(byKey.get("cache"), "50%");
+  assert.equal(byKey.get("ctx"), "~42%");
+});
+
+test("阶段摘要：模型摘要优先，否则机械首行", () => {
+  const thoughts = [{ unitId: "U", round: 1, text: "**先分析需求**\n再落盘", seq: 1 }];
+  assert.equal(deriveStageSummary(thoughts, "梳理并落盘"), "梳理并落盘");
+  assert.equal(deriveStageSummary(thoughts), "先分析需求");
+});
+
+test("历史会话行：thoughts 随助手消息返回（可回看）", () => {
+  const rows = [{
+    round: 1, user_text: "任务", reply: "完成", summary: "done",
+    thoughts: [{ unit_id: "U-1", round: 1, text: "先分析" }],
+  }];
+  const msgs = deriveChatMessages(rows);
+  const assistant = msgs.find((m) => m.kind === "assistant");
+  assert.deepEqual(assistant?.thoughts,
+    [{ unitId: "U-1", round: 1, text: "先分析" }]);
+});
+
+
+test("prefValueChanged：同值不触发保存（防 details toggle 循环）", () => {
+  assert.equal(prefValueChanged(true, true), false);
+  assert.equal(prefValueChanged(false, false), false);
+  assert.equal(prefValueChanged(undefined, false), true);
+  assert.equal(prefValueChanged(false, true), true);
 });

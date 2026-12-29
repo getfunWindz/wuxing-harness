@@ -21,6 +21,7 @@
 - **新模块**：注解 ≥60%；静默异常回退必须注释或降级日志；≤800 行目标；提取模块不得 import `engine`。
 - **资源根（P0/P1/P2/P3）**：技能扫描顺序 内置 `wuxing/resources/skills`（旧 `builtin_skills` 兼容回退）< 用户 `~/.wuxing/skills` < 用户 `~/.agents/skills` < 项目 `.skills`（legacy；兼容回退 + 进程内一次告警）< 项目 `.agents/skills`（canonical，后者覆盖同名）；技能 sidecar `~/.wuxing/state/skills/`（旧路径兼容读）；MCP 便携根 用户 `~/.agents/mcp.json` 始终加载，项目 `<ws>/.agents/mcp.json` 仅用户级全局 `mcp_project_enabled` / env 开启（工作区不能开启），`config.jsonc:mcp_servers` 为底层。
 - **沙箱**：native 默认；container 显式档失败可见（`container:` 前缀），不静默回退；网络默断。
+- **Rust 执行层（`crates/` workspace）**：迁移期 `execution_backend` 默认 `python`——不改默认引擎、不直接接线生产路径；Rust 行为以与 Python 的差分/回放对照为准（`scripts/{tools,llm,runner}_parity.py`）；`wuxing-llm` / `wuxing-runner` 保持零新第三方依赖，其他新依赖先评审 + `Cargo.lock` 入库；Windows 非 ASCII 路径需 ASCII `CARGO_TARGET_DIR`。
 - **改引擎/壳/协议前**：先读 README 的架构说明与对应设计文档。
 
 ## 命令与门禁
@@ -39,6 +40,8 @@ cd apps/shell && npm run check
 npm run deploy          # 前端改动后；E2E 前
 python e2e/shell/run_all.py
 python -m scripts.repo_hygiene
+cargo test --offline --manifest-path crates/Cargo.toml   # Rust 单测（非 ASCII 路径需 ASCII CARGO_TARGET_DIR）
+python -m scripts.tools_parity && python -m scripts.llm_parity && python -m scripts.runner_parity
 ```
 
 - 行为类改动：相关测试 + 全量回归；算法层改动跑 `golden_ratio/tests/`；前端改动 `npm run check`；涉壳交互跑 E2E。
@@ -79,4 +82,5 @@ python -m scripts.repo_hygiene
 | 规则索引（人读） | `workflow/RULES.md` |
 | 规则全量（机器） | `workflow/rules.yaml` |
 | 移动端构建 | `apps/mobile/{android,harmony,ios}/README.md` |
+| Rust 执行层（迁移进度 / 单测 / 差分对照） | README「特性」「仓库结构」「常用命令」 |
 | License | [LICENSE](LICENSE) |

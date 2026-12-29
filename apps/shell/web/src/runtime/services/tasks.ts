@@ -1,7 +1,8 @@
 /** 任务服务：活动任务的事件投影 + 命令（提交/确认/取消/续跑）。 */
 import type {
-  AnyEvent, ConfirmDto, QuestionListDto, ResultDto, SnapshotDto, SubmitDto,
-  WorktreeActionResultDto, WorktreeFileDto, WorktreeReviewDto,
+  AnyEvent, ConfirmDto, DagLedgerDto, QuestionListDto, ResultDto,
+  SnapshotDto, SubmitDto, WorktreeActionResultDto, WorktreeConflictDto,
+  WorktreeFileDto, WorktreeOverlapDto, WorktreeReviewDto,
 } from "../../protocol/generated.ts";
 import type { CommandBus } from "../commands.ts";
 import type { RestClient } from "../connection/rest.ts";
@@ -25,6 +26,8 @@ export interface TaskRow {
   readonly autoRetryKind: string;
   /** S1-C：retry=重试次数 / fallback=候选序号 */
   readonly autoRetryN: number;
+  /** 2026-11-14：首次出现的事件序号（时间线排序；快照行为 0） */
+  readonly seq?: number;
 }
 
 /** 安全拦截（SafetyBlocked 事件归约——流内警示卡）。 */
@@ -46,6 +49,28 @@ export interface FscRow {
   readonly seq: number;
 }
 
+/** 4B-4：计划复用提示行（`plan_reused` 事件归约）。 */
+export interface PlanReuseRow {
+  readonly unitId: string;
+  readonly domainId: string;
+  readonly artifact: string;
+  readonly goal: string;
+  readonly seq: number;
+}
+
+/** 4B-4：一次投影的上下文清单（`context_manifest` 事件归约）。 */
+export interface ContextManifestRow {
+  readonly unitId: string;
+  readonly domainId: string;
+  readonly profile: string;
+  readonly prefixFp: string;
+  readonly totalTokens: number;
+  readonly omitted: readonly string[];
+  readonly retrieval: readonly string[];
+  readonly layerSizes: Readonly<Record<string, number>>;
+  readonly seq: number;
+}
+
 /** 思维链条目（P2-M6：`unit_reasoning` 流事件归约）。
  *
  * streaming（Task 3 回归修复）：delta 流进行中标记——整段 `unit_reasoning`
@@ -56,6 +81,8 @@ export interface ThoughtRow {
   readonly round: number;
   readonly text: string;
   readonly streaming?: boolean;
+  /** 2026-11-14：首次出现的事件序号（时间线排序） */
+  readonly seq?: number;
 }
 
 /** 单元产物条目（P2-M6：`artifact_written` 流事件归约——流内可下载）。 */
@@ -91,10 +118,39 @@ export interface WorktreeState {
   readonly path: string;
   readonly files: readonly WorktreeFileDto[];
   readonly diff: string;
+  /** 2026-12-07：apply 预检（false = 当前主检出会冲突） */
+  readonly applicable: boolean;
+  readonly applyError: string;
+  readonly conflicts: readonly WorktreeConflictDto[];
+  readonly overlaps: readonly WorktreeOverlapDto[];
   /** 已取过 review 数据（防渲染循环重复取数） */
   readonly reviewed: boolean;
   readonly busy: boolean;
   readonly notice: WorktreeNotice | null;
+}
+
+/** 运行中 usage 累计（2026-11-14：顶栏实时指标；来自 usage_updated 增量事件）。 */
+export interface LiveUsage {
+  readonly input: number;
+  readonly output: number;
+  readonly cacheRead: number;
+  readonly cacheWrite: number;
+  readonly calls: number;
+  readonly latestInput: number;
+  readonly latestCacheRead: number;
+}
+
+/** Wave3：DAG 修订账本（默认 off → data.enabled=false，卡片不渲染）。 */
+export interface DagLedgerState {
+  readonly runId: string;
+  readonly data: DagLedgerDto | null;
+  readonly busy: boolean;
+  readonly notice: string;
+}
+
+export interface DagReplanResult {
+  readonly ok: boolean;
+  readonly error?: string;
 }
 
 export interface TaskState {
@@ -113,10 +169,17 @@ export interface TaskState {
   readonly pendingResume: PendingResume | null;
   readonly safety: readonly SafetyRow[];
   readonly fsc: readonly FscRow[];
+  /** 4B-4：计划复用 / 上下文清单最小提示（最近 20 条） */
+  readonly planReuse: readonly PlanReuseRow[];
+  readonly contextManifest: readonly ContextManifestRow[];
   readonly result: ResultDto | null;
   readonly error: string;
   /** E3-1/R5（T5）：隔离 worktree（终态 → Review/应用/丢弃） */
   readonly worktree: WorktreeState | null;
+  /** Wave3：DAG 修订账本（默认 off → null/不可用，卡片不渲染） */
+  readonly dagLedger: DagLedgerState | null;
+  readonly liveUsage: LiveUsage | null;
+  readonly unitSummaries: Readonly<Record<string, { summary: string; source: string }>>;
   readonly lastSeq: number;
 }
 
@@ -134,9 +197,14 @@ export const INITIAL_TASK_STATE: TaskState = {
   pendingResume: null,
   safety: [],
   fsc: [],
+  planReuse: [],
+  contextManifest: [],
   result: null,
   error: "",
   worktree: null,
+  dagLedger: null,
+  liveUsage: null,
+  unitSummaries: {},
   lastSeq: 0,
 };
 
@@ -152,6 +220,11 @@ export interface TaskService {
   reviewWorktree(runId: string): Promise<void>;
   applyWorktree(runId: string): Promise<void>;
   discardWorktree(runId: string): Promise<void>;
+  /** Wave3：DAG 账本只读视图（失败静默保留旧值，不阻断任务流） */
+  fetchDagLedger(runId: string): Promise<void>;
+  /** Wave3：显式重规划（append-only；失败返回原因供模态框展示） */
+  replanDag(runId: string, fragments: readonly unknown[], reason: string,
+            owner: string): Promise<DagReplanResult>;
   confirm(items: readonly ConfirmItem[], reason?: string): Promise<void>;
   /** E2-5（A10）：答复提问（挂起单元续跑；先到为准——服务端校验） */
   answer(unitId: string, questionId: string, answer: string,
@@ -216,12 +289,14 @@ function upsertRow(
       failureClass: patch.failureClass ?? "",
       autoRetryKind: patch.autoRetryKind ?? "",
       autoRetryN: patch.autoRetryN ?? 0,
+      seq: patch.seq ?? 0,
     }];
   }
   const existing = rows[index];
   if (!existing) return [...rows];
   const next = [...rows];
-  next[index] = { ...existing, ...patch };
+  const { seq: _seq, ...rest } = patch;   // 首现序号不随后续事件漂移
+  next[index] = { ...existing, ...rest };
   return next;
 }
 
@@ -243,7 +318,7 @@ function findStreamingThoughtIndex(
   return -1;
 }
 
-function reduce(state: TaskState, event: AnyEvent): TaskState {
+export function applyTaskEvent(state: TaskState, event: AnyEvent): TaskState {
   if (
     event.workspace_id !== "" &&
     state.workspaceId !== "" &&
@@ -279,8 +354,52 @@ function reduce(state: TaskState, event: AnyEvent): TaskState {
         // 丢失（“新一轮开始就代表上一轮记录被清除”）。确认按 runId 回路由。
         safety: [],
         fsc: [],
+        planReuse: [],
+        contextManifest: [],
         result: null,
         error: "",
+        // Wave3：新任务不继承上一轮账本（新 run 由首次拉取建立）
+        dagLedger: null,
+        liveUsage: null,
+        unitSummaries: {},
+      };
+    }
+    case "unit_summary": {
+      const unitId = String(event.data.unit_id ?? "");
+      if (unitId === "") return base;
+      return {
+        ...base,
+        unitSummaries: {
+          ...base.unitSummaries,
+          [unitId]: {
+            summary: String(event.data.summary ?? ""),
+            source: String(event.data.source ?? ""),
+          },
+        },
+      };
+    }
+    case "usage_updated": {
+      const d = event.data as Record<string, unknown>;
+      const num = (v: unknown): number =>
+        typeof v === "number" && Number.isFinite(v) ? v : 0;
+      const prev: LiveUsage = base.liveUsage ?? {
+        input: 0, output: 0, cacheRead: 0, cacheWrite: 0,
+        calls: 0, latestInput: 0, latestCacheRead: 0,
+      };
+      const input = num(d.input);
+      const output = num(d.output);
+      const cacheRead = num(d.cache_read);
+      return {
+        ...base,
+        liveUsage: {
+          input: prev.input + input,
+          output: prev.output + output,
+          cacheRead: prev.cacheRead + cacheRead,
+          cacheWrite: prev.cacheWrite + num(d.cache_write),
+          calls: prev.calls + 1,
+          latestInput: input,
+          latestCacheRead: cacheRead,
+        },
       };
     }
     case "unit_started":
@@ -289,6 +408,7 @@ function reduce(state: TaskState, event: AnyEvent): TaskState {
         rows: upsertRow(base.rows, event.data.unit_id, {
           domainId: event.data.domain_id,
           status: "running",
+          seq: event.seq,
         }),
       };
     case "unit_done":
@@ -321,10 +441,10 @@ function reduce(state: TaskState, event: AnyEvent): TaskState {
         rows: upsertRow(base.rows, event.data.unit_id, { detail: event.data.state }),
       };
     case "unit_reasoning": {
-      // 思维链：追加上限 30 条（单条截断 4000 字符）——会话内保留
+      // 思维链：全量保留（2026-11-14 用户裁决：不做条数/单条截断）
       // Task 3-1 + 回归修复：只合并【本次】delta 流（streaming 行）——
       // 无 delta 流的整段保持追加（不同调用/跨运行各自成行，不覆盖旧行）
-      const full = event.data.text.slice(0, 4000);
+      const full = event.data.text;
       const idx = findStreamingThoughtIndex(
         base.thoughts, event.data.unit_id, event.data.round);
       if (idx >= 0) {
@@ -338,12 +458,13 @@ function reduce(state: TaskState, event: AnyEvent): TaskState {
         unitId: event.data.unit_id,
         round: event.data.round,
         text: full,
+        seq: event.seq,
       };
-      return { ...base, thoughts: [...base.thoughts, thought].slice(-30) };
+      return { ...base, thoughts: [...base.thoughts, thought] };
     }
     case "unit_reasoning_delta": {
       // Task 3-1（思维链实时流式）：纯增量——追尾同 (unit,round) 的 streaming 行；
-      // 无 streaming 行则新建（本次调用标识）；单条累计 4000 封顶；空 delta 不建行
+      // 无 streaming 行则新建（本次调用标识）；不做累计截断；空 delta 不建行
       const delta = event.data.text;
       if (delta === "") return base;
       const idx = findStreamingThoughtIndex(
@@ -352,16 +473,17 @@ function reduce(state: TaskState, event: AnyEvent): TaskState {
         return {
           ...base,
           thoughts: base.thoughts.map((t, i) =>
-            i === idx ? { ...t, text: (t.text + delta).slice(0, 4000) } : t),
+            i === idx ? { ...t, text: t.text + delta } : t),
         };
       }
       const thought: ThoughtRow = {
         unitId: event.data.unit_id,
         round: event.data.round,
-        text: delta.slice(0, 4000),
+        text: delta,
         streaming: true,
+        seq: event.seq,
       };
-      return { ...base, thoughts: [...base.thoughts, thought].slice(-30) };
+      return { ...base, thoughts: [...base.thoughts, thought] };
     }
     case "artifact_written": {
       const entry: UnitArtifactRow = {
@@ -406,6 +528,34 @@ function reduce(state: TaskState, event: AnyEvent): TaskState {
           kind: event.type === "fsc_audit" ? "audit" : "switch",
           seq: event.seq,
         }],
+      };
+    case "plan_reused":
+      return {
+        ...base,
+        planReuse: [...base.planReuse, {
+          unitId: event.data.unit_id,
+          domainId: event.data.domain_id,
+          artifact: event.data.artifact,
+          goal: event.data.goal,
+          seq: event.seq,
+        }].slice(-20),
+      };
+    case "context_manifest":
+      return {
+        ...base,
+        contextManifest: [...base.contextManifest, {
+          unitId: event.data.unit_id,
+          domainId: event.data.domain_id,
+          profile: event.data.profile,
+          prefixFp: event.data.prefix_fp,
+          totalTokens: event.data.total_tokens,
+          omitted: (event.data.omitted ?? []).map((x) => String(x)),
+          retrieval: (event.data.retrieval ?? []).map((x) => String(x)),
+          layerSizes: Object.fromEntries(
+            Object.entries(event.data.layer_sizes ?? {}).map(
+              ([k, v]) => [k, Number(v) || 0])),
+          seq: event.seq,
+        }].slice(-20),
       };
     case "unit_needs_confirm": {
       const already = base.pendingConfirms.some(
@@ -496,7 +646,8 @@ function reduce(state: TaskState, event: AnyEvent): TaskState {
         ...base,
         worktree: {
           runId: event.run_id !== "" ? event.run_id : base.runId,
-          path, files: [], diff: "", reviewed: false,
+          path, files: [], diff: "", applicable: true, applyError: "",
+          conflicts: [], overlaps: [], reviewed: false,
           busy: false, notice: null,
         },
       };
@@ -506,16 +657,20 @@ function reduce(state: TaskState, event: AnyEvent): TaskState {
       const n = typeof event.data.files === "number" ? event.data.files : 0;
       return {
         ...base,
-        worktree: { ...base.worktree, busy: false,
+        worktree: { ...base.worktree, busy: false, applicable: true,
+                    applyError: "", conflicts: [],
                     notice: { kind: "applied", n } },
       };
     }
     case "worktree_apply_error": {
       if (base.worktree === null) return base;
       const msg = typeof event.data.error === "string" ? event.data.error : "";
+      const paths = Array.isArray(event.data.conflicts)
+        ? event.data.conflicts.map((p) => String(p)) : [];
       return {
         ...base,
-        worktree: { ...base.worktree, busy: false,
+        worktree: { ...base.worktree, busy: false, applicable: false,
+                    conflicts: paths.map((path) => ({ path, reason: msg })),
                     notice: { kind: "apply_failed", msg } },
       };
     }
@@ -619,6 +774,11 @@ export function createTaskService(deps: {
         unitArtifacts: sameRun ? current.unitArtifacts : [],
         safety: sameRun ? current.safety : [],
         fsc: sameRun ? current.fsc : [],
+        planReuse: sameRun ? current.planReuse : [],
+        contextManifest: sameRun ? current.contextManifest : [],
+        // 2026-11-14：同 run 快照刷新不得丢阶段摘要/实时指标
+        unitSummaries: sameRun ? current.unitSummaries : {},
+        liveUsage: sameRun ? current.liveUsage : null,
         pendingConfirms: (snapshot.pending_confirms ?? []).map(
           (p) => ({ ...p, runId: snapshot.run_id })),
         pendingAnswers: (snapshot.pending_answers ?? []).map(
@@ -629,6 +789,8 @@ export function createTaskService(deps: {
         error: result ? "" : (sameRun ? current.error : ""),
         // E3-1/R5（T5）：worktree 卡随快照保留（同 run）——终态快照刷新不得丢卡
         worktree: sameRun ? current.worktree : null,
+        // Wave3：同 run 账本随快照保留（卡片不闪退）
+        dagLedger: sameRun ? current.dagLedger : null,
         lastSeq: snapshot.last_seq,
       }, snapshot.last_seq);
     },
@@ -749,6 +911,75 @@ export function createTaskService(deps: {
       await deps.commands.run("task.abandonWorkspace", () =>
         deps.rest.post(`/api/v1/workspaces/${workspaceId}/abandon`, {}));
     },
+    async fetchDagLedger(runId) {
+      const workspaceId = deps.workspaceId();
+      if (!workspaceId || !runId) return;
+      const current = projection.get();
+      if (current.runId !== runId) return;
+      projection.seed({
+        ...current,
+        dagLedger: {
+          runId,
+          data: current.dagLedger?.data ?? null,
+          busy: true,
+          notice: "",
+        },
+      }, current.lastSeq);
+      try {
+        const out = await deps.rest.get<DagLedgerDto>(
+          `/api/v1/workspaces/${workspaceId}/tasks/${runId}/dag-ledger`);
+        const now = projection.get();
+        if (now.runId !== runId) return;
+        projection.seed({
+          ...now,
+          dagLedger: { runId, data: out, busy: false, notice: "" },
+        }, now.lastSeq);
+      } catch (err) {
+        const now = projection.get();
+        if (now.runId !== runId) return;
+        projection.seed({
+          ...now,
+          dagLedger: { runId, data: now.dagLedger?.data ?? null,
+                       busy: false, notice: errText(err) },
+        }, now.lastSeq);
+      }
+    },
+    async replanDag(runId, fragments, reason, owner) {
+      const workspaceId = deps.workspaceId();
+      if (!workspaceId) return { ok: false, error: "未选择工作区" };
+      const current = projection.get();
+      projection.seed({
+        ...current,
+        dagLedger: {
+          runId,
+          data: current.dagLedger?.data ?? null,
+          busy: true,
+          notice: "",
+        },
+      }, current.lastSeq);
+      try {
+        const out = await deps.commands.run("task.dag.replan", () =>
+          deps.rest.post<DagLedgerDto>(
+            `/api/v1/workspaces/${workspaceId}/tasks/${runId}/dag-ledger/replan`,
+            { fragments, reason, owner },
+          ));
+        const now = projection.get();
+        projection.seed({
+          ...now,
+          dagLedger: { runId, data: out, busy: false, notice: "" },
+        }, now.lastSeq);
+        return { ok: true };
+      } catch (err) {
+        const msg = errText(err);
+        const now = projection.get();
+        projection.seed({
+          ...now,
+          dagLedger: { runId, data: now.dagLedger?.data ?? null,
+                       busy: false, notice: msg },
+        }, now.lastSeq);
+        return { ok: false, error: msg };
+      }
+    },
     async reviewWorktree(runId) {
       const workspaceId = deps.workspaceId();
       if (!workspaceId) return;
@@ -764,6 +995,10 @@ export function createTaskService(deps: {
         if (!now.worktree || now.worktree.runId !== runId) return;
         projection.seed({ ...now, worktree: { ...now.worktree,
           files: out.files ?? [], diff: out.diff ?? "",
+          applicable: out.applicable !== false,
+          applyError: out.apply_error ?? "",
+          conflicts: out.conflicts ?? [],
+          overlaps: out.overlaps ?? [],
           reviewed: true, busy: false, notice: null } }, now.lastSeq);
       } catch (err) {
         const now = projection.get();
@@ -824,7 +1059,7 @@ export function createTaskService(deps: {
       }
     },
     applyEvent(event) {
-      const applied = projection.apply(event.seq, (current) => reduce(current, event));
+      const applied = projection.apply(event.seq, (current) => applyTaskEvent(current, event));
       if (!applied) return;
       if (isTerminal(event)) {
         const workspaceId = projection.get().workspaceId;

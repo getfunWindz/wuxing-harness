@@ -64,15 +64,18 @@ def reply_for_turn(engine, res) -> str:
 
 
 def collect_turn_thoughts(captured: list) -> list:
-    """本轮思维链（Task 4-2）：UnitReasoning 事件 → 行载荷（cap 30 条）。"""
+    """本轮思维链（Task 4-2）：UnitReasoning 事件 → 行载荷。
+
+    2026-11-14 用户裁决：历史回看不设任何上限（条数与单条文本均全量保留）。
+    """
     thoughts = [
         {"unit_id": str(getattr(ev, "unit_id", "")),
          "round": int(getattr(ev, "round", 0) or 0),
-         "text": str(getattr(ev, "text", ""))[:4000]}
+         "text": str(getattr(ev, "text", ""))}
         for ev in captured
         if str(getattr(ev, "text", "") or "").strip()
     ]
-    return thoughts[-30:]
+    return thoughts
 
 
 class ConversationSession:

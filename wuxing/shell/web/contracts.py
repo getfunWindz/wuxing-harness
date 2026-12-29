@@ -25,8 +25,12 @@ ENGINE_EVENT_TYPE_MAP: dict[str, str] = {
     "SafetyBlocked": "safety_blocked",
     "FscAudit": "fsc_audit",
     "FscSwitch": "fsc_switch",
+    "PlanReused": "plan_reused",
+    "ContextManifestReady": "context_manifest",
     "UnitReasoning": "unit_reasoning",
     "UnitReasoningDelta": "unit_reasoning_delta",
+    "UsageUpdated": "usage_updated",
+    "UnitSummary": "unit_summary",
     "NeedsDesign": "needs_design",
     "DesignPhaseChanged": "design_phase_changed",
     "MapWritten": "map_written",
@@ -86,6 +90,8 @@ class WorktreeAppliedData:
 class WorktreeApplyErrorData:
     """E3-1/R5（T5）：应用失败（冲突可见——不自动消解）。"""
     error: str = ""
+    # 2026-12-07：冲突路径列表（预检/apply 失败的结构化可见面）
+    conflicts: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -985,13 +991,31 @@ class WorktreeFileDto:
 
 
 @dataclass
+class WorktreeConflictDto:
+    """worktree apply 预检冲突条目。"""
+    path: str
+    reason: str
+
+
+@dataclass
+class WorktreeOverlapDto:
+    """跨 run 改动同一路径（只报告，不判冲突）。"""
+    run_id: str
+    paths: list[str]
+
+
+@dataclass
 class WorktreeReviewDto:
-    """E3-1/R5（T5）：Review 视图（文件清单 + diff）。"""
+    """E3-1/R5（T5）：Review 视图（文件清单 + diff + 预检/重叠）。"""
     run_id: str
     path: str
     status: str
     files: list[WorktreeFileDto]
     diff: str
+    applicable: bool = True
+    apply_error: str = ""
+    conflicts: list[WorktreeConflictDto] = field(default_factory=list)
+    overlaps: list[WorktreeOverlapDto] = field(default_factory=list)
 
 
 @dataclass
@@ -1000,6 +1024,58 @@ class WorktreeActionResultDto:
     ok: bool
     files: int = 0
     path: str = ""
+
+
+# ---- Wave3（2026-12-07）：DAG 修订账本（壳只读 + replan）----
+
+
+@dataclass
+class DagFragmentDto:
+    """账本片段公开字段（id/domain/deps/deliverables/text）。"""
+    fragment_id: str
+    domain: str
+    deps: list[str]
+    deliverables: list[str]
+    text: str
+
+
+@dataclass
+class DagConflictDto:
+    """同 revision 内交付物重叠且无依赖的片段对。"""
+    a: str
+    b: str
+    paths: list[str]
+
+
+@dataclass
+class DagRevisionDto:
+    """一次 append-only 修订。"""
+    revision_id: str
+    seq: int
+    task_id: str
+    owner: str
+    reason: str
+    supersedes: str | None
+    front: bool
+    created_at: float
+    tickets: list[str]
+    handoff_from: str
+    fragments: list[DagFragmentDto]
+    conflict_edges: list[DagConflictDto]
+
+
+@dataclass
+class DagLedgerDto:
+    """GET /tasks/{run}/dag-ledger 与 POST replan 的统一响应。"""
+    run_id: str
+    enabled: bool
+    available: bool
+    path: str
+    task_id: str
+    error: str
+    current: DagRevisionDto | None
+    revisions: list[DagRevisionDto]
+    live: bool = False
 
 
 @dataclass
@@ -1173,8 +1249,14 @@ REST_DTOS: dict[str, type] = {
     "QuestionListDto": QuestionListDto,
     "RunDto": RunDto,
     "WorktreeFileDto": WorktreeFileDto,
+    "WorktreeConflictDto": WorktreeConflictDto,
+    "WorktreeOverlapDto": WorktreeOverlapDto,
     "WorktreeReviewDto": WorktreeReviewDto,
     "WorktreeActionResultDto": WorktreeActionResultDto,
+    "DagFragmentDto": DagFragmentDto,
+    "DagConflictDto": DagConflictDto,
+    "DagRevisionDto": DagRevisionDto,
+    "DagLedgerDto": DagLedgerDto,
     "UnitDto": UnitDto,
     "SnapshotDto": SnapshotDto,
     "SubmitDto": SubmitDto,

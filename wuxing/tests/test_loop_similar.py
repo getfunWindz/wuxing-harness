@@ -85,6 +85,9 @@ def test_engine_shape_semantic_reuse_on_drift():
     e1.run_task("写一封请假邮件")
     e2 = Engine(cfg=EngineConfig(use_real_shape=False), workdir=wd,
                 auto_confirm=True)
+    # 4B-2：mock 形状不落盘——测试显式共享首跑的内存形状（语义复用机制不变）
+    for key, dag in e1.shape_cache.entries().items():
+        e2.shape_cache.put(key, dag)
     r2 = e2.run_task("写一封请假邮件。")
     m = r2.metrics["cache"]
     assert m["shape"]["similar_hits"] >= 1, f"形状化语义复用应命中：{m}"

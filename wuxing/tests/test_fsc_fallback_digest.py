@@ -70,7 +70,7 @@ def test_runner_injects_prev_digest_for_fresh_fragments():
     st.append_turn(1, "上一轮任务", ["a.md"], summary="ok",
                    fragment_digest="[上一轮碎片上下文]\n- [execute] 实现页面 → ok")
     ws = Workspace(pathlib.Path(tempfile.mkdtemp()))
-    cfg = EngineConfig(max_loop_rounds=2, max_unit_budget=2, fsc_enabled=True)
+    cfg = EngineConfig(projection_enabled=False, max_loop_rounds=2, max_unit_budget=2, fsc_enabled=True)
     llm = _SeenLlm()
     r = Runner(cfg, DomainRegistry(cfg), ws, llm, load_tools(ws), conversation=st)
     r.run_unit("U-1", "execute", {"goal": "g", "task": "t"})
@@ -83,7 +83,7 @@ def test_runner_injects_prev_digest_for_fresh_fragments():
                 if c.startswith("[上一轮碎片上下文]"))
     assert _hist < _dig, contents[:4]
     # FSC 关闭 → 不注入
-    cfg2 = EngineConfig(max_loop_rounds=2, max_unit_budget=2, fsc_enabled=False)
+    cfg2 = EngineConfig(projection_enabled=False, max_loop_rounds=2, max_unit_budget=2, fsc_enabled=False)
     llm2 = _SeenLlm()
     r2 = Runner(cfg2, DomainRegistry(cfg2), ws, llm2, load_tools(ws),
                 conversation=st)
@@ -99,7 +99,7 @@ def test_session_send_records_fragment_digest():
     from wuxing.config import EngineConfig
     from wuxing.engine import Engine
     wd = pathlib.Path(tempfile.mkdtemp())
-    eng = Engine(cfg=EngineConfig(fsc_enabled=False), workdir=wd,
+    eng = Engine(cfg=EngineConfig(projection_enabled=False, fsc_enabled=False), workdir=wd,
                  auto_confirm=True)
     sess = eng.start_session()
     sess.send("做一个简单任务")

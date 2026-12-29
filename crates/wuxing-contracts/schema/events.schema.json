@@ -1,0 +1,888 @@
+{
+  "$defs": {
+    "AnswerErrorData": {
+      "additionalProperties": true,
+      "properties": {
+        "error": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "error"
+      ],
+      "type": "object"
+    },
+    "ArtifactWritten": {
+      "additionalProperties": true,
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "unit_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "path",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "ConfirmErrorData": {
+      "additionalProperties": true,
+      "properties": {
+        "error": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "error"
+      ],
+      "type": "object"
+    },
+    "ContextManifestReady": {
+      "additionalProperties": true,
+      "properties": {
+        "domain_id": {
+          "type": "string"
+        },
+        "layer_sizes": {
+          "type": "object"
+        },
+        "omitted": {
+          "type": "array"
+        },
+        "prefix_fp": {
+          "type": "string"
+        },
+        "profile": {
+          "type": "string"
+        },
+        "retrieval": {
+          "type": "array"
+        },
+        "total_tokens": {
+          "type": "integer"
+        },
+        "unit_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "domain_id",
+        "profile",
+        "prefix_fp",
+        "total_tokens",
+        "omitted",
+        "retrieval",
+        "layer_sizes"
+      ],
+      "type": "object"
+    },
+    "DecisionTicketChanged": {
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "session": {
+          "type": "string"
+        },
+        "statement": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "session",
+        "id",
+        "status",
+        "statement"
+      ],
+      "type": "object"
+    },
+    "DesignPhaseChanged": {
+      "additionalProperties": true,
+      "properties": {
+        "from_phase": {
+          "type": "string"
+        },
+        "round": {
+          "type": "integer"
+        },
+        "session": {
+          "type": "string"
+        },
+        "to_phase": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "session",
+        "from_phase",
+        "to_phase",
+        "round"
+      ],
+      "type": "object"
+    },
+    "FscAudit": {
+      "additionalProperties": true,
+      "properties": {
+        "domain_id": {
+          "type": "string"
+        },
+        "ratio": {
+          "type": "number"
+        },
+        "unit_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "domain_id",
+        "ratio"
+      ],
+      "type": "object"
+    },
+    "FscSwitch": {
+      "additionalProperties": true,
+      "properties": {
+        "domain_id": {
+          "type": "string"
+        },
+        "ratio": {
+          "type": "number"
+        },
+        "unit_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "domain_id",
+        "ratio"
+      ],
+      "type": "object"
+    },
+    "ImplTicketChanged": {
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "status",
+        "spec"
+      ],
+      "type": "object"
+    },
+    "MapWritten": {
+      "additionalProperties": true,
+      "properties": {
+        "hash": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "hash"
+      ],
+      "type": "object"
+    },
+    "NeedsDesign": {
+      "additionalProperties": true,
+      "properties": {
+        "map_hash": {
+          "type": "string"
+        },
+        "map_path": {
+          "type": "string"
+        },
+        "phase": {
+          "type": "string"
+        },
+        "questions": {
+          "type": "array"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "round": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "phase",
+        "round",
+        "questions",
+        "map_path",
+        "map_hash",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "PlanReused": {
+      "additionalProperties": true,
+      "properties": {
+        "artifact": {
+          "type": "string"
+        },
+        "domain_id": {
+          "type": "string"
+        },
+        "goal": {
+          "type": "string"
+        },
+        "unit_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "domain_id",
+        "artifact",
+        "goal"
+      ],
+      "type": "object"
+    },
+    "PostCompact": {
+      "additionalProperties": true,
+      "properties": {
+        "domain_id": {
+          "type": "string"
+        },
+        "from_round": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string"
+        },
+        "summary_tokens": {
+          "type": "integer"
+        },
+        "to_round": {
+          "type": "integer"
+        },
+        "unit_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "domain_id",
+        "from_round",
+        "to_round",
+        "status",
+        "summary_tokens"
+      ],
+      "type": "object"
+    },
+    "PreCompact": {
+      "additionalProperties": true,
+      "properties": {
+        "domain_id": {
+          "type": "string"
+        },
+        "from_round": {
+          "type": "integer"
+        },
+        "source_tokens": {
+          "type": "integer"
+        },
+        "to_round": {
+          "type": "integer"
+        },
+        "unit_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "domain_id",
+        "from_round",
+        "to_round",
+        "source_tokens"
+      ],
+      "type": "object"
+    },
+    "ProgressReport": {
+      "additionalProperties": true,
+      "properties": {
+        "domain_id": {
+          "type": "string"
+        },
+        "eta": {
+          "type": "string"
+        },
+        "stage": {
+          "type": "string"
+        },
+        "unit_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "domain_id",
+        "stage",
+        "eta"
+      ],
+      "type": "object"
+    },
+    "QuestionAnswered": {
+      "additionalProperties": true,
+      "properties": {
+        "answer": {
+          "type": "string"
+        },
+        "question_id": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "unit_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "question_id",
+        "answer",
+        "source"
+      ],
+      "type": "object"
+    },
+    "ResumeErrorData": {
+      "additionalProperties": true,
+      "properties": {
+        "error": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "error"
+      ],
+      "type": "object"
+    },
+    "SafetyBlocked": {
+      "additionalProperties": true,
+      "properties": {
+        "command": {
+          "type": "string"
+        },
+        "domain_id": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "unit_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "domain_id",
+        "tool",
+        "command",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "SpecWritten": {
+      "additionalProperties": true,
+      "properties": {
+        "hash": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "slug": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "slug",
+        "hash"
+      ],
+      "type": "object"
+    },
+    "SubagentStarted": {
+      "additionalProperties": true,
+      "properties": {
+        "domain": {
+          "type": "string"
+        },
+        "goal": {
+          "type": "string"
+        },
+        "parent_unit_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "parent_unit_id",
+        "goal",
+        "domain"
+      ],
+      "type": "object"
+    },
+    "SubagentStopped": {
+      "additionalProperties": true,
+      "properties": {
+        "artifacts": {
+          "type": "integer"
+        },
+        "domain": {
+          "type": "string"
+        },
+        "goal": {
+          "type": "string"
+        },
+        "parent_unit_id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "parent_unit_id",
+        "goal",
+        "domain",
+        "status",
+        "artifacts"
+      ],
+      "type": "object"
+    },
+    "TaskCancelled": {
+      "additionalProperties": true,
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "TaskDone": {
+      "additionalProperties": true,
+      "properties": {
+        "status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "TaskFailedData": {
+      "additionalProperties": true,
+      "properties": {
+        "error": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "error"
+      ],
+      "type": "object"
+    },
+    "TaskSubmittedData": {
+      "additionalProperties": true,
+      "properties": {
+        "session": {
+          "type": "string"
+        },
+        "task_text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_text",
+        "session"
+      ],
+      "type": "object"
+    },
+    "UnitAutoRetry": {
+      "additionalProperties": true,
+      "properties": {
+        "attempt": {
+          "type": "integer"
+        },
+        "candidate": {
+          "type": "integer"
+        },
+        "domain_id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "unit_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "domain_id",
+        "kind",
+        "attempt",
+        "candidate",
+        "model"
+      ],
+      "type": "object"
+    },
+    "UnitConfirmed": {
+      "additionalProperties": true,
+      "properties": {
+        "approve": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "unit_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "approve",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "UnitDone": {
+      "additionalProperties": true,
+      "properties": {
+        "domain_id": {
+          "type": "string"
+        },
+        "failure_class": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "unit_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "domain_id",
+        "status",
+        "failure_class"
+      ],
+      "type": "object"
+    },
+    "UnitNeedsAnswer": {
+      "additionalProperties": true,
+      "properties": {
+        "domain_id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "question_id": {
+          "type": "string"
+        },
+        "questions": {
+          "type": "array"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "unit_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "domain_id",
+        "question_id",
+        "questions",
+        "reason",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "UnitNeedsConfirm": {
+      "additionalProperties": true,
+      "properties": {
+        "domain_id": {
+          "type": "string"
+        },
+        "impact": {
+          "type": "object"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "unit_id": {
+          "type": "string"
+        },
+        "view": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "unit_id",
+        "domain_id",
+        "reason",
+        "impact",
+        "view"
+      ],
+      "type": "object"
+    },
+    "UnitReasoning": {
+      "additionalProperties": true,
+      "properties": {
+        "domain_id": {
+          "type": "string"
+        },
+        "round": {
+          "type": "integer"
+        },
+        "text": {
+          "type": "string"
+        },
+        "unit_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "domain_id",
+        "round",
+        "text"
+      ],
+      "type": "object"
+    },
+    "UnitReasoningDelta": {
+      "additionalProperties": true,
+      "properties": {
+        "domain_id": {
+          "type": "string"
+        },
+        "round": {
+          "type": "integer"
+        },
+        "text": {
+          "type": "string"
+        },
+        "unit_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "domain_id",
+        "round",
+        "text"
+      ],
+      "type": "object"
+    },
+    "UnitStarted": {
+      "additionalProperties": true,
+      "properties": {
+        "domain_id": {
+          "type": "string"
+        },
+        "unit_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "domain_id"
+      ],
+      "type": "object"
+    },
+    "UnitStateChanged": {
+      "additionalProperties": true,
+      "properties": {
+        "domain_id": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "unit_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "domain_id",
+        "state"
+      ],
+      "type": "object"
+    },
+    "UnitSummary": {
+      "additionalProperties": true,
+      "properties": {
+        "domain_id": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "unit_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "domain_id",
+        "summary",
+        "source"
+      ],
+      "type": "object"
+    },
+    "UsageUpdated": {
+      "additionalProperties": true,
+      "properties": {
+        "cache_read": {
+          "type": "integer"
+        },
+        "cache_write": {
+          "type": "integer"
+        },
+        "domain_id": {
+          "type": "string"
+        },
+        "input": {
+          "type": "integer"
+        },
+        "output": {
+          "type": "integer"
+        },
+        "reasoning_tokens": {
+          "type": "integer"
+        },
+        "unit_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "domain_id",
+        "input",
+        "output",
+        "cache_read",
+        "cache_write",
+        "reasoning_tokens"
+      ],
+      "type": "object"
+    },
+    "UserPromptSubmit": {
+      "additionalProperties": true,
+      "properties": {
+        "domain_id": {
+          "type": "string"
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "unit_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit_id",
+        "domain_id",
+        "prompt"
+      ],
+      "type": "object"
+    },
+    "WorktreeAppliedData": {
+      "additionalProperties": true,
+      "properties": {
+        "files": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "files"
+      ],
+      "type": "object"
+    },
+    "WorktreeApplyErrorData": {
+      "additionalProperties": true,
+      "properties": {
+        "conflicts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "error": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "error",
+        "conflicts"
+      ],
+      "type": "object"
+    },
+    "WorktreeDiscardedData": {
+      "additionalProperties": true,
+      "properties": {
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "WorktreeReadyData": {
+      "additionalProperties": true,
+      "properties": {
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WUXING events contract (generated)",
+  "type": "object"
+}

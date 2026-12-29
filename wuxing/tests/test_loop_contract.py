@@ -619,3 +619,150 @@ def test_claim_mismatch_is_soft_observation(tmp_path):
              if "[契约]" in str(m.get("content", ""))
              and "未检出" in str(m.get("content", ""))]
     assert nudge, "应有一次性的缺件提醒（提醒不驳回——软档）"
+
+
+# ---- 4B-1：任务请求产物（软观测——与 C1 声称缺件互补）----
+
+def test_extract_requested_paths_categories():
+    """显式文件 / 目录 / 通配符 / 中文路径——按出现顺序抽取。"""
+    from wuxing.contracts import extract_requested_paths
+    text = ("把周报写入 report.md，并在 docs/ 下生成说明；"
+            "数据从 data/*.csv 汇总，产出 报告/总结.md")
+    assert extract_requested_paths(text) == [
+        "report.md", "docs/", "data/*.csv", "报告/总结.md"]
+
+
+def test_extract_requested_paths_backticks_dedupe_and_english_verbs():
+    """反引号候选 + 英文写入动词；同路径只保留一次。"""
+    from wuxing.contracts import extract_requested_paths
+    text = "Create `output/result.json`; then write output/result.json again"
+    assert extract_requested_paths(text) == ["output/result.json"]
+
+
+def test_extract_requested_paths_ignores_noise():
+    """版本号 / 技术名 / URL / 命令 / 日期 / 中文斜杠均不得误抽。"""
+    from wuxing.contracts import extract_requested_paths
+    text = ("使用 Python 3.10 和 Node.js 18，访问 https://example.com/a.md，"
+            "运行 `pytest -q`，版本 v0.2，日期 12/31，目录 和/或")
+    assert extract_requested_paths(text) == []
+
+
+def test_extract_requested_paths_rejects_escape_and_absolute():
+    """../ 逃逸、绝对路径、Windows 盘符路径不参与判定。"""
+    from wuxing.contracts import extract_requested_paths
+    assert extract_requested_paths("写入 ../secret.md、/etc/passwd、C:/temp/a.md") == []
+
+
+def test_missing_requested_paths_matches_deliverables_and_workspace(tmp_path):
+    """deliverables / 目录前缀 / 通配符 / 工作区可读文件均算已产出；越界跳过不判。"""
+    from wuxing.contracts import missing_requested_paths
+    from wuxing.workspace import Workspace
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "a.csv").write_text("x", encoding="utf-8")
+    (tmp_path / "notes.md").write_text("x", encoding="utf-8")
+    ws = Workspace(tmp_path)
+    missing = missing_requested_paths(
+        ws,
+        ["docs/", "data/*.csv", "notes.md", "docs/missing.md", "../x.md"],
+        ["docs/report.md", "data/b.csv"],
+    )
+    assert missing == ["docs/missing.md"]
+
+
+def test_missing_requested_paths_directory_requires_output(tmp_path):
+    """目录已存在但无产出 ⇒ 仍算缺失（请求的是产物，不是目录占位）。"""
+    from wuxing.contracts import missing_requested_paths
+    from wuxing.workspace import Workspace
+    (tmp_path / "docs").mkdir()
+    ws = Workspace(tmp_path)
+    assert missing_requested_paths(ws, ["docs/"], []) == ["docs/"]
+
+
+def test_missing_requested_paths_glob_matches_workspace(tmp_path):
+    """通配符命中工作区已有文件（输入型请求）⇒ 不误报。"""
+    from wuxing.contracts import missing_requested_paths
+    from wuxing.workspace import Workspace
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "a.csv").write_text("x", encoding="utf-8")
+    ws = Workspace(tmp_path)
+    assert missing_requested_paths(ws, ["data/*.csv"], []) == []
+
+
+def test_request_mismatch_is_soft_observation(tmp_path):
+    """4B-1 软档：任务要求 report.md、模型写 wrong.md 仍判 ok；trace 留痕 + 提醒。"""
+
+    class WrongFileThenDone:
+        def __init__(self):
+            self.calls = 0
+
+        def name(self):
+            return "wrongfile"
+
+        def chat(self, messages, tools=None):
+            self.calls += 1
+            if self.calls == 1:
+                return ToolCallResult(
+                    text="先写产物",
+                    tool_calls=[{"name": "write_file",
+                                 "arguments": {"path": "wrong.md",
+                                               "content": "# 错产物\n"}}])
+            return "执行完成：已交付"
+
+    class _T:
+        def __init__(self):
+            self.events = []
+
+        def log(self, event, *a, **k):
+            self.events.append((event, k))
+
+    r, _ = _runner("execute", WrongFileThenDone(), max_budget=4)
+    tr = _T()
+    r.trace = tr
+    res = r.run_unit("U-1", "execute",
+                     {"task": "把周报写入 report.md",
+                      "goal": "把周报写入 report.md"})
+    assert res.status == "ok", f"4B-1 软档不得驳回（status={res.status}）"
+    mismatch = [k for e, k in tr.events if e == "request_mismatch"]
+    assert mismatch, "请求产物缺失应留 request_mismatch trace（软观测）"
+    assert "report.md" in (mismatch[0].get("missing") or []), mismatch
+    nudge = [m for m in r._messages
+             if "[契约]" in str(m.get("content", ""))
+             and "任务请求" in str(m.get("content", ""))]
+    assert nudge, "应有一次性的请求产物提醒（不驳回）"
+
+
+def test_request_mismatch_absent_when_deliverable_matches(tmp_path):
+    """4B-1 反向：任务要求 report.md 且模型写对 ⇒ 不留 request_mismatch。"""
+
+    class RightFileThenDone:
+        def __init__(self):
+            self.calls = 0
+
+        def name(self):
+            return "rightfile"
+
+        def chat(self, messages, tools=None):
+            self.calls += 1
+            if self.calls == 1:
+                return ToolCallResult(
+                    text="先写产物",
+                    tool_calls=[{"name": "write_file",
+                                 "arguments": {"path": "report.md",
+                                               "content": "# 周报\n"}}])
+            return "执行完成：已交付"
+
+    class _T:
+        def __init__(self):
+            self.events = []
+
+        def log(self, event, *a, **k):
+            self.events.append((event, k))
+
+    r, _ = _runner("execute", RightFileThenDone(), max_budget=4)
+    tr = _T()
+    r.trace = tr
+    res = r.run_unit("U-1", "execute",
+                     {"task": "把周报写入 report.md",
+                      "goal": "把周报写入 report.md"})
+    assert res.status == "ok"
+    assert not [k for e, k in tr.events if e == "request_mismatch"]

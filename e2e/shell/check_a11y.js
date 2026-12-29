@@ -48,13 +48,16 @@ function check(name, pass, detail) {
   });
 
   await page.goto(SHELL_URL, { waitUntil: "domcontentloaded" });
-  await sleep(1800);
+  const onboardVisible = () => visible('[data-st="hero-onboard"]');
+  // 2026-12-07 诊断：固定 1800ms 在慢机/负载下会读到未渲染的 hidden hero，
+  // 随后对 hidden 的 dismiss 句柄 click 会无限等待。改为显式等待零态。
+  await waitFor(onboardVisible, 20000);
 
   // —— T-6：首用引导条（无标记 → 显示；知道了 → 隐藏且持久；清除标记 → 提交后隐藏） ——
-  const onboardVisible = () => visible('[data-st="hero-onboard"]');
   const onboardShown = await onboardVisible();
   check("T-6 首用引导条显示（零态 + 无标记）", onboardShown, "");
-  const dismissEl = await page.$('[data-st="onboard-dismiss"]');
+  const dismissEl = onboardShown
+    ? await page.$('[data-st="onboard-dismiss"]') : null;
   if (dismissEl !== null) await dismissEl.click();
   await sleep(200);
   check("T-6 「知道了」关闭引导条", onboardShown && !(await onboardVisible()), "");

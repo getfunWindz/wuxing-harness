@@ -35,7 +35,7 @@ class _RecLlm:
 
 def _run_pair():
     """同任务两碎片（plan + execute）——对比首轮 user 消息共同前缀。"""
-    cfg = EngineConfig(max_loop_rounds=4, max_unit_budget=3)
+    cfg = EngineConfig(projection_enabled=False, max_loop_rounds=4, max_unit_budget=3)
     ws = Workspace(pathlib.Path(tempfile.mkdtemp()))
     llm = _RecLlm()
     r = Runner(cfg, DomainRegistry(cfg), ws, llm, BUILTIN_TOOLS(ws))
@@ -78,7 +78,7 @@ def test_system_shared_header_across_domains():
 
     域差异段（头衔/质量注记/工具表）在尾部——跨碎片（不同域）共享 system 前缀。
     """
-    cfg = EngineConfig(max_loop_rounds=4, max_unit_budget=3)
+    cfg = EngineConfig(projection_enabled=False, max_loop_rounds=4, max_unit_budget=3)
     ws = Workspace(pathlib.Path(tempfile.mkdtemp()))
     llm = _RecLlm()
     r = Runner(cfg, DomainRegistry(cfg), ws, llm, BUILTIN_TOOLS(ws))

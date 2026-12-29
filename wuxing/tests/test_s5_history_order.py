@@ -31,7 +31,7 @@ def _mk(st, ws):
     from wuxing.registry import DomainRegistry
     from wuxing.runner import Runner
     from wuxing.tools.loader import load_tools
-    cfg = EngineConfig(max_loop_rounds=2, max_unit_budget=2, fsc_enabled=True)
+    cfg = EngineConfig(projection_enabled=False, max_loop_rounds=2, max_unit_budget=2, fsc_enabled=True)
     llm = _SeenLlm()
     r = Runner(cfg, DomainRegistry(cfg), ws, llm, load_tools(ws), conversation=st)
     return r, llm
@@ -83,7 +83,9 @@ def test_history_folded_event_traced(tmp_path):
 
     from wuxing.config import EngineConfig
     from wuxing.engine import Engine
-    eng = Engine(cfg=EngineConfig(llm="mock", conversation_max_chars=150),
+    eng = Engine(cfg=EngineConfig(projection_enabled=False, llm="mock",
+                                 conversation_max_chars=150,
+                                 session_transcript_enabled=False),
                  workdir=tmp_path, auto_confirm=True)
     sess = eng.start_session()
     for i in range(3):

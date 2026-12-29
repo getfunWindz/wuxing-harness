@@ -215,6 +215,43 @@ PROFILES = {
                 "与变更说明。"},
         ],
     },
+    "natural_repo": {
+        "name": "自然仓库协作型",
+        "turns": [
+            {"kind": "static", "text":
+                "先看下 docs/help.md 里的说明，给现有文档补一个安装步骤，别改其他内容。"},
+            {"kind": "static", "text":
+                "在 backend/src 下加一个登录接口，顺手把配置读出来，按现有风格写。"},
+            {"kind": "static", "text":
+                "前端那边在 frontend/src 加登录表单，接上刚才的后端接口。"},
+            {"kind": "static", "text":
+                "补 backend/src 的单元测试，覆盖登录失败和参数缺失的情况。"},
+            {"kind": "static", "text":
+                "运行一下测试，顺便把 tests/test_login.py 里缺的用例补上。"},
+            {"kind": "static", "text":
+                "把这次的接口变更写回 docs/help.md 的接口说明，保持和代码一致。"},
+            {"kind": "static", "text":
+                "看看 frontend/src 的登录页在窄屏下有没有问题，有问题就修。"},
+            {"kind": "static", "text":
+                "汇总一下这次改动，更新 docs/help.md 的变更记录，写清未做项。"},
+        ],
+    },
+    "natural_mixed": {
+        "name": "自然混合型（有键/无键）",
+        "turns": [
+            {"kind": "static", "text": "我想做一个班级管理系统，先说说怎么组织。"},
+            {"kind": "static", "text": "先给个实现方案，不要写代码。"},
+            {"kind": "static", "text":
+                "在 backend/src/api.py 实现班级列表接口，支持分页。"},
+            {"kind": "static", "text": "前端页面也加上，和刚才的接口对上。"},
+            {"kind": "static", "text": "全面检查一下这段代码有没有问题。"},
+            {"kind": "static", "text":
+                "把 tests/test_class.py 的用例补全，覆盖分页边界。"},
+            {"kind": "static", "text": "在 docs/ 里补一份使用说明。"},
+            {"kind": "static", "text":
+                "在 backend/src/api.py 加上按名称搜索的参数。"},
+        ],
+    },
 }
 
 
@@ -292,13 +329,15 @@ def _round_speed_stats(eng, trace_before: int) -> dict:
 def run_profile(profile_name: str, workdir, llm=None, real_shape: bool = False,
                 max_turns: int | None = None,
                 max_parallel: int | None = None,
-                fsc: bool = False) -> list:
+                fsc: bool = False,
+                fsc_connected: bool = False) -> list:
     """驱动单个画像剧本（独立工作区——隔离会话）。
 
     llm：None=mock / spec(str/dict) / provider 实例。
     失败继续（真实用户行为）；每轮双口径度量；报告落盘（JSON+CSV）。
     max_parallel：S3 并行度实验（None=配置默认 2）。
     fsc：启用碎片会话延续（opt-in——池统计进报告）。
+    fsc_connected：启用 FSC-L2 跨键只读连通层（真实 A/B 用；默认关）。
     """
     from wuxing.config import EngineConfig
     from wuxing.engine import Engine
@@ -309,6 +348,7 @@ def run_profile(profile_name: str, workdir, llm=None, real_shape: bool = False,
     if max_parallel is not None:
         cfg.max_parallel_units = int(max_parallel)
     cfg.fsc_enabled = bool(fsc)
+    cfg.fsc_connected_enabled = bool(fsc_connected)
     eng = Engine(cfg=cfg, workdir=workdir, llm=llm, auto_confirm=True)
     sess = eng.start_session()
     rows = []

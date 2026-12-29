@@ -5,14 +5,23 @@ import { createFold, type FoldInstance } from "../../render/fold.ts";
 import { onLangChange, t, getLang, setLang } from "../i18n.ts";
 import type { AboutDto, AssemblyPresetDto, AssemblyPresetListDto, BrowserAllowListDto, BrowserAllowRevokeDto, BrowserIdentityClearDto, BrowserIdentityDto, ConfigDto, CredentialDto, DecisionListDto, DomainPromptsDto, DomainPromptsSaveDto, InteractionPrefsDto, MaintenanceDto, SessionPresetDto, WorkspaceDto } from "../../protocol/generated.ts";
 import { isConfigConflict, type SettingsService } from "../../runtime/services/settings.ts";
-import { MECHANISM_FIELDS, SETTINGS_SECTIONS, deriveFields, fieldDesc, fieldSourceKey, providerCredentialRef, realShapeCredentialRefs, type FieldSpecLike } from "./model.ts";
+import { MECHANISM_FIELDS, SETTINGS_SECTIONS, deriveFields, effortLabel, fieldDesc, fieldSourceKey, nextCredentialRef, normalizeCredentialRefs, presetFor, presetSummary, providerCredentialRef, realShapeCredentialRefs, type FieldSpecLike, type ModelPreset } from "./model.ts";
 import { ICON_CLOSE } from "../icons.ts";
 import { DOCK_VIEW_IDS, loadDockViews, setDockViews } from "../dock.ts";
-interface ProviderModel { id: string; display_name?: string }
+interface ProviderModel {
+  id: string;
+  display_name?: string;
+  context_window?: number;
+  max_tokens?: number;
+  temperature?: number;
+  reasoning_effort?: string;
+}
 interface ProviderEntry {
   type?: string;
   base_url?: string;
   credential_ref?: string;
+  /** 已保存密钥（active 为 credential_ref；列表供切换/删除）。 */
+  credential_refs?: string[];
   display_name?: string;
   models?: ProviderModel[];
 }
@@ -26,6 +35,7 @@ interface ProviderDraft {
   base_url: string;
   display_name: string;
   credential_ref?: string;
+  credential_refs: string[];
   matched: string | null;
   nameTouched: boolean;
   models: ProviderModel[];
@@ -99,6 +109,7 @@ const emptyDraft = (entry: ProviderEntry | undefined): ProviderDraft => ({
   base_url: entry?.base_url ?? "",
   display_name: entry?.display_name ?? "",
   ...(typeof entry?.credential_ref === "string" ? { credential_ref: entry.credential_ref } : {}),
+  credential_refs: Array.isArray(entry?.credential_refs) ? [...entry.credential_refs] : [],
   matched: null,
   nameTouched: false,
   models: Array.isArray(entry?.models) ? entry.models.map((m) => ({ ...m })) : [],
@@ -157,6 +168,7 @@ export function createSettingsView(host: HTMLElement, deps: SettingsViewDeps): S
   let config: ConfigDto | null = null;
   let schema: readonly FieldSpecLike[] = [];
   let catalog: CatalogEntry[] = [];
+  let presets: Record<string, ModelPreset> = {};
   let statuses: Record<string, CredentialDto> = {};
   let expanded: string | null = null;
   let drafts: Record<string, ProviderDraft> = {};
@@ -225,7 +237,16 @@ export function createSettingsView(host: HTMLElement, deps: SettingsViewDeps): S
     providerCredentialRef(id, entry);
 
   const draftOf = (id: string): ProviderDraft => {
-    if (!drafts[id]) drafts[id] = emptyDraft(providers()[id]);
+    if (!drafts[id]) {
+      const entry = providers()[id];
+      const d = emptyDraft(entry);
+      d.credential_refs = normalizeCredentialRefs(id, entry ?? {});
+      if (d.credential_ref === undefined || d.credential_ref === "") {
+        const first = d.credential_refs[0];
+        if (first !== undefined) d.credential_ref = first;
+      }
+      drafts[id] = d;
+    }
     return drafts[id]!;
   };
 
@@ -258,7 +279,10 @@ export function createSettingsView(host: HTMLElement, deps: SettingsViewDeps): S
 
   async function loadStatuses(): Promise<void> {
     const refs = new Set<string>();
-    for (const [pid, entry] of Object.entries(providers())) refs.add(refOf(pid, entry));
+    for (const [pid, entry] of Object.entries(providers())) {
+      refs.add(refOf(pid, entry));
+      for (const ref of entry.credential_refs ?? []) refs.add(ref);
+    }
     // 真实形状化凭据状态（设置提示用——与引擎解析同口径）
     for (const ref of realShapeCredentialRefs(config?.values)) refs.add(ref);
     await Promise.all([...refs].map(async (ref) => {
@@ -1637,6 +1661,42 @@ export function createSettingsView(host: HTMLElement, deps: SettingsViewDeps): S
     }) as HTMLInputElement;
     keyInput.value = d.key;
     card.appendChild(labeled(t("settings.prov.key"), keyInput));
+    card.appendChild(h("div", { class: "st-hint", text: t("settings.prov.keyHint") }));
+    if (d.credential_refs.length > 0) {
+      card.appendChild(h("div", { class: "st-fl", text: t("settings.prov.keys") }));
+      for (const ref of d.credential_refs) {
+        const st = statuses[ref];
+        const active = (d.credential_ref ?? d.credential_refs[0]) === ref;
+        const row = h("div", { class: "st-key-row" },
+          h("span", {
+            class: st === undefined ? "st-dot"
+              : st.configured ? "st-dot on" : "st-dot off",
+          }),
+          h("span", { class: "st-key-ref", text: ref }),
+          active
+            ? h("span", { class: "st-key-active",
+                         attrs: { "data-st": `key-current:${id}:${ref}` },
+                         text: t("settings.prov.keyActive") })
+            : h("button", {
+                class: "st-mini",
+                attrs: { type: "button", "data-st": `key-use:${id}:${ref}`,
+                         ...(busy ? { disabled: "disabled" } : {}) },
+                text: t("settings.prov.keyUse"),
+                onClick: () => {
+                  d.credential_ref = ref;
+                  void saveProvider(id);
+                },
+              }),
+          h("button", {
+            class: "st-mini",
+            attrs: { type: "button", "data-st": `key-del:${id}:${ref}`,
+                     ...(busy ? { disabled: "disabled" } : {}) },
+            text: "×",
+            onClick: () => { void removeKey(id, ref); },
+          }));
+        card.appendChild(row);
+      }
+    }
     card.appendChild(h("details", { class: "st-adv" },
       h("summary", { text: t("settings.prov.advanced") }),
       labeled(t("settings.prov.protocol"), h("select", {
@@ -1648,17 +1708,79 @@ export function createSettingsView(host: HTMLElement, deps: SettingsViewDeps): S
     ));
     card.appendChild(h("div", { class: "st-fl", text: t("settings.prov.models") }));
     d.models.forEach((m, idx) => {
+      const preset = presetFor(presets, m.id);
+      const setNum = (key: "context_window" | "max_tokens" | "temperature") =>
+        (ev: Event): void => {
+          const raw = (ev.target as HTMLInputElement).value.trim();
+          if (raw === "") { delete m[key]; return; }
+          const n = Number(raw);
+          if (Number.isFinite(n)) m[key] = n;
+        };
+      const num = (key: "context_window" | "max_tokens" | "temperature",
+                   st: string, step = "1"): HTMLElement => h("input", {
+        class: "st-input st-narrow",
+        attrs: { type: "number", min: "0", step,
+                 placeholder: preset?.[key] === null || preset?.[key] === undefined
+                   ? "" : String(preset[key]),
+                 "data-st": st, value: m[key] === undefined ? "" : String(m[key]) },
+        onInput: setNum(key),
+      });
+      const efforts = preset?.efforts ?? [];
+      const effortOptions: Array<[string, string]> = [
+        ["", t("settings.prov.reasoningDefault")],
+        ...efforts.map((level): [string, string] => [level, effortLabel(level)]),
+      ];
+      const effort = h("select", {
+        class: "st-input st-narrow",
+        attrs: { "data-st": `model-reasoning:${id}:${idx}` },
+        onChange: (ev: Event) => {
+          const v = (ev.target as HTMLSelectElement).value;
+          if (v === "") delete m.reasoning_effort;
+          else m.reasoning_effort = v;
+        },
+      }, ...effortOptions.map(([value, label]) => h("option", {
+        attrs: { value, ...((value) === (m.reasoning_effort ?? "") ? { selected: "selected" } : {}) },
+        text: label,
+      })));
       card.appendChild(h("div", { class: "st-model-row" },
-        h("input", {
-          class: "st-input", attrs: { type: "text", "data-st": `model:${id}:${idx}`,
-                                      id: `prov-model-${id}-${idx}`, name: "provider-model" },
-          value: m.id,
-          onInput: (ev: Event) => { m.id = (ev.target as HTMLInputElement).value; },
-        }),
-        h("button", {
-          class: "st-mini", attrs: { type: "button", "data-st": `model-del:${id}:${idx}` }, text: "×",
-          onClick: () => { d.models.splice(idx, 1); render(); },
-        })));
+        h("div", { class: "st-model-id" },
+          h("input", {
+            class: "st-input", attrs: { type: "text", "data-st": `model:${id}:${idx}`,
+                                        id: `prov-model-${id}-${idx}`, name: "provider-model" },
+            value: m.id,
+            onInput: (ev: Event) => { m.id = (ev.target as HTMLInputElement).value; },
+            onChange: () => render(),  // 失焦后按新 id 重算预设摘要
+          }),
+          h("button", {
+            class: "st-mini", attrs: { type: "button", "data-st": `model-del:${id}:${idx}` }, text: "×",
+            onClick: () => { d.models.splice(idx, 1); render(); },
+          })),
+        h("div", { class: "st-hint", attrs: { "data-st": `model-preset:${id}:${idx}` },
+                   text: presetSummary(preset) }),
+        h("details", { class: "st-adv st-model-adv" },
+          h("summary", { attrs: { "data-st": `model-adv:${id}:${idx}` },
+                         text: t("settings.prov.modelAdvanced") }),
+          h("div", { class: "st-model-adv-grid" },
+            labeled(t("settings.prov.contextWindow"),
+                    num("context_window", `model-context:${id}:${idx}`)),
+            labeled(t("settings.prov.maxTokens"),
+                    num("max_tokens", `model-max:${id}:${idx}`)),
+            labeled(t("settings.prov.temperature"),
+                    num("temperature", `model-temp:${id}:${idx}`, "0.1")),
+            labeled(t("settings.prov.reasoningEffort"), effort)),
+          h("div", { class: "st-hint",
+                     text: efforts.length === 0 && preset !== undefined
+                       ? t("settings.prov.reasoningUnsupported")
+                       : t("settings.prov.modelAdvancedHint") }),
+          h("button", {
+            class: "st-mini", attrs: { type: "button", "data-st": `model-reset:${id}:${idx}` },
+            text: t("settings.prov.presetReset"),
+            onClick: () => {
+              delete m.context_window; delete m.max_tokens;
+              delete m.temperature; delete m.reasoning_effort;
+              render();
+            },
+          }))));
     });
     card.appendChild(h("div", { class: "st-row" },
       h("button", {
@@ -1674,7 +1796,9 @@ export function createSettingsView(host: HTMLElement, deps: SettingsViewDeps): S
     if (err !== undefined && err !== "") card.appendChild(h("div", { class: "st-err", text: err }));
     const foot = h("div", { class: "st-row" },
       h("button", {
-        class: "st-btn", attrs: { type: "button", "data-st": `save:${id}` }, text: busy ? t("settings.prov.saving") : t("settings.prov.save"),
+        class: "st-btn", attrs: { type: "button", "data-st": `save:${id}`,
+          ...(busy ? { disabled: "disabled" } : {}) },
+        text: busy ? t("settings.prov.saving") : t("settings.prov.save"),
         onClick: () => { void saveProvider(id); },
       }),
       h("button", {
@@ -2114,6 +2238,27 @@ export function createSettingsView(host: HTMLElement, deps: SettingsViewDeps): S
     return pid;
   }
 
+  async function removeKey(id: string, ref: string): Promise<void> {
+    if (busy) return;
+    if (!window.confirm(t("settings.prov.keyDeleteConfirm", { ref }))) return;
+    const d = draftOf(id);
+    busy = true; fail(id, ""); render();
+    try {
+      await deps.settings.credentialDelete(ref);
+      delete statuses[ref];
+      d.credential_refs = d.credential_refs.filter((item) => item !== ref);
+      if (d.credential_ref === ref) {
+        d.credential_ref = d.credential_refs[0] ?? "";
+      }
+      busy = false;
+      await saveProvider(id);
+    } catch (err) {
+      busy = false;
+      fail(id, describeError(err).message);
+      render();
+    }
+  }
+
   async function saveProvider(id: string): Promise<void> {
     if (busy) return;
     const d = draftOf(id);
@@ -2123,27 +2268,52 @@ export function createSettingsView(host: HTMLElement, deps: SettingsViewDeps): S
     const pid = isDraft
       ? uniqueId(d.matched ?? d.display_name ?? hostOf(d.base_url) ?? "provider")
       : id;
+    const refs = normalizeCredentialRefs(pid, {
+      ...(typeof d.credential_ref === "string"
+        ? { credential_ref: d.credential_ref } : {}),
+      credential_refs: d.credential_refs,
+    });
+    const baseRef = providerCredentialRef(pid, {
+      type: d.type,
+      ...(typeof d.credential_ref === "string"
+        ? { credential_ref: d.credential_ref } : {}),
+      credential_refs: d.credential_refs,
+    });
+    let newRef = "";
+    if (d.key.trim() !== "") {
+      newRef = nextCredentialRef(baseRef, refs);
+      refs.push(newRef);
+      if (d.credential_ref === undefined || d.credential_ref === "") {
+        d.credential_ref = newRef;
+      }
+    }
+    const active = d.credential_ref ?? refs[0] ?? "";
     const entry: ProviderEntry = { type: d.type };
     const baseUrl = d.base_url.trim();
     if (baseUrl !== "") entry.base_url = baseUrl;
     const name = d.display_name.trim();
     if (name !== "") entry.display_name = name;
-    if (typeof d.credential_ref === "string") entry.credential_ref = d.credential_ref;
+    if (refs.length > 0) entry.credential_refs = refs;
+    if (typeof d.credential_ref === "string" || refs.length > 0) {
+      entry.credential_ref = active;
+    }
     const models = d.models.filter((m) => m.id.trim() !== "").map((m) => ({ ...m, id: m.id.trim() }));
     if (models.length > 0) entry.models = models;
     const next = { ...providers(), [pid]: entry };
     busy = true; fail(id, ""); conflict = false; render();
     try {
-      const out = await deps.settings.writeConfig({ providers: next }, { replace: ["providers"], revision: revision() });
-      config = { ...(config ?? { values: {}, sources: {} }), revision: out.revision };
-      if (d.key !== "" && refOf(pid, entry) !== "") {
-        const ref = refOf(pid, entry);
-        const saved = await deps.settings.credentialSet(ref, d.key);
-        statuses[ref] = saved;
+      if (newRef !== "") {
+        const saved = await deps.settings.credentialSet(newRef, d.key);
+        statuses[newRef] = saved;
+        d.credential_refs = refs;
+        d.credential_ref = active;
         d.key = "";
       }
+      const out = await deps.settings.writeConfig({ providers: next }, { replace: ["providers"], revision: revision() });
+      config = { ...(config ?? { values: {}, sources: {} }), revision: out.revision };
       if (isDraft) delete drafts[id];
-      expanded = null; picker = null; notice = t("settings.saved");
+      // 2026-12-08：保存后保持当前供应商展开——多密钥场景需要连续新增/切换
+      expanded = pid; picker = null; notice = t("settings.saved");
       await refresh();
     } catch (err) {
       const described = describeError(err);
@@ -2152,6 +2322,7 @@ export function createSettingsView(host: HTMLElement, deps: SettingsViewDeps): S
       render();
     } finally {
       busy = false;
+      render();   // 2026-12-08：保存完成必须重绘——解除「保存中…」/禁用态
     }
   }
 
@@ -2199,21 +2370,27 @@ export function createSettingsView(host: HTMLElement, deps: SettingsViewDeps): S
       expanded = null; picker = null; confirmDel = null; error = {}; notice = "";
       busy = true; render();
       try {
-        const [schemaOut, catalogOut] = await Promise.all([
+        const [schemaOut, catalogOut, presetsOut] = await Promise.all([
           deps.settings.schema(),
           deps.settings.catalog().catch((err: unknown) => {
             notice = t("settings.catalogFailed", { msg: err instanceof Error ? err.message : String(err) });
             return { providers: [] };
           }),
+          deps.settings.modelPresets().catch((err: unknown) => {
+            void err; // 预设只读辅助：失败时行内显示「未识别」，不阻断设置
+            return { models: {} };
+          }),
         ]);
         schema = schemaOut.fields;
         catalog = (catalogOut.providers as CatalogEntry[]) ?? [];
+        presets = (presetsOut.models ?? {}) as Record<string, ModelPreset>;
         await refresh();
       } catch (err) {
         notice = describeError(err).message;
         render();
       } finally {
         busy = false;
+        render();   // 2026-12-08：加载完成必须重绘——否则 provider 卡停留在「保存中…」
       }
       // U5：初始聚焦必须在**最终渲染之后**（refresh 会重建 DOM——先聚焦会随
       // 重建丢失）；此处 DOM 已就绪，焦点落在搜索框（键盘可直接导航）

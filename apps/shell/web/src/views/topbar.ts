@@ -20,6 +20,9 @@ export function createTopbar(host: HTMLElement, initial: TopbarProps): Component
   let cardOpen = false;
 
   const root = h("div", { class: "app-top" });
+  // 品牌节点只创建一次（2026-11-14）：paint() 每次更新属性栏时不得重建 canvas——
+  // 否则墨粒子动画会被高频任务事件反复重置（视觉上“疯狂加速”）。
+  const brand = createBrand("sm");
   host.appendChild(root);
 
   // 外点关闭属性卡（捕获阶段；打开动画的同一事件不误关——用 pointerdown 监听注册在捕获）
@@ -37,7 +40,7 @@ export function createTopbar(host: HTMLElement, initial: TopbarProps): Component
       .map((id) => byKey.get(id))
       .filter((attr): attr is TopbarAttr => attr !== undefined);
     mount(root,
-      createBrand("sm"),
+      brand,
       h("span", { class: "grow" }),
       h("span", {
         class: "usage-bar",

@@ -185,3 +185,32 @@ class BrainMemory:
                 pool.sort(key=lambda x: x["last_at"])
                 evict = {id(c) for c in pool[:len(pool) - cap]}
                 self.cases = [c for c in self.cases if id(c) not in evict]
+
+
+class BrainGate:
+    """任务级成功闸：目标门通过前不写 success（P2-C，2026-12-11）。
+
+    Runner 的成功记录先 deferred；Engine 在任务终态调 commit(verified)：
+    True → 逐条写 success；False → 丢弃（失败记录仍即时写）。
+    并发碎片（ThreadPool）共享同一 gate，defer 持锁。
+    """
+
+    def __init__(self, memory=None):
+        self.memory = memory
+        self.pending: list[dict] = []
+        self._lock = threading.Lock()
+
+    def defer(self, *, key, domain, model, spec=None, tier="normal") -> None:
+        with self._lock:
+            self.pending.append({"key": key, "domain": domain,
+                                 "model": model, "spec": spec, "tier": tier})
+
+    def commit(self, verified: bool) -> int:
+        with self._lock:
+            pending = self.pending
+            self.pending = []
+        if not verified or self.memory is None:
+            return 0
+        for item in pending:
+            self.memory.record(success=True, **item)
+        return len(pending)

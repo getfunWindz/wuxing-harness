@@ -10,6 +10,8 @@ import pytest
 
 from wuxing.worktrees import (
     WorktreeError,
+    apply,
+    apply_check,
     create,
     is_git_repo,
     list_worktrees,
@@ -198,3 +200,51 @@ def test_setup_alt_location(tmp_path):
     (tmp_path / "wuxing.worktree.json").write_text(
         json.dumps({"setup": ["echo root"]}), encoding="utf-8")
     assert load_setup(tmp_path).get("setup") == ["echo root"]
+
+
+def test_apply_check_ok_and_non_conflicting(tmp_path):
+    _init_repo(tmp_path)
+    w1 = create(tmp_path, "run_1")
+    w2 = create(tmp_path, "run_2")
+    (w1 / "a.txt").write_text("one", encoding="utf-8")
+    (w2 / "b.txt").write_text("two", encoding="utf-8")
+    ck1 = apply_check(tmp_path, "run_1")
+    assert ck1["ok"] is True and ck1["files"] == 1
+    assert apply(tmp_path, "run_1") == {"files": 1}
+    ck2 = apply_check(tmp_path, "run_2")
+    assert ck2["ok"] is True and ck2["files"] == 1
+    assert apply(tmp_path, "run_2") == {"files": 1}
+    assert (tmp_path / "a.txt").read_text(encoding="utf-8") == "one"
+    assert (tmp_path / "b.txt").read_text(encoding="utf-8") == "two"
+
+
+def test_apply_check_conflict_same_tracked_file(tmp_path):
+    _init_repo(tmp_path)
+    w1 = create(tmp_path, "run_1")
+    w2 = create(tmp_path, "run_2")
+    (w1 / "a.txt").write_text("one", encoding="utf-8")
+    (w2 / "a.txt").write_text("two", encoding="utf-8")
+    assert apply_check(tmp_path, "run_1")["ok"] is True
+    apply(tmp_path, "run_1")
+    ck2 = apply_check(tmp_path, "run_2")
+    assert ck2["ok"] is False
+    assert ck2["files"] == 1
+    assert any(c["path"] == "a.txt" for c in ck2["conflicts"]), ck2
+    with pytest.raises(WorktreeError, match="应用冲突") as ei:
+        apply(tmp_path, "run_2")
+    assert any(c["path"] == "a.txt"
+               for c in getattr(ei.value, "conflicts", []))
+    assert (tmp_path / "a.txt").read_text(encoding="utf-8") == "one"
+
+
+def test_apply_check_conflict_new_file_exists(tmp_path):
+    _init_repo(tmp_path)
+    w1 = create(tmp_path, "run_1")
+    w2 = create(tmp_path, "run_2")
+    (w1 / "new.txt").write_text("one", encoding="utf-8")
+    (w2 / "new.txt").write_text("two", encoding="utf-8")
+    assert apply_check(tmp_path, "run_1")["ok"] is True
+    apply(tmp_path, "run_1")
+    ck2 = apply_check(tmp_path, "run_2")
+    assert ck2["ok"] is False
+    assert any(c["path"] == "new.txt" for c in ck2["conflicts"]), ck2

@@ -119,3 +119,98 @@ def test_ui_theme_field_declared():
     assert validate_config({"ui_theme": "plain"}) == []
     assert validate_config({"ui_theme": "ink"}) == []
     assert validate_config({"ui_theme": "neon"}), "非法主题应报错"
+
+
+def test_transcript_foundation_fields_present():
+    from wuxing.config import EngineConfig
+    from wuxing.config_schema import FIELD_SPECS
+
+    cfg = EngineConfig()
+    assert cfg.transcript_enabled is True
+    assert cfg.transcript_shadow is False
+    assert cfg.prefix_store_enabled is False
+    assert cfg.plan_memo_enabled is False
+    assert cfg.plan_barrier_enabled is False
+    keys = {f.name for f in FIELD_SPECS}
+    for key in (
+        "transcript_enabled",
+        "transcript_shadow",
+        "prefix_store_enabled",
+        "plan_memo_enabled",
+        "plan_barrier_enabled",
+    ):
+        assert key in keys, key
+
+
+def test_projection_default_on_and_shadow_default_off():
+    from wuxing.config import EngineConfig
+    from wuxing.config_schema import FIELD_SPECS
+
+    cfg = EngineConfig()
+    assert cfg.projection_enabled is True
+    assert cfg.projection_shadow is False
+    names = {f.name: f for f in FIELD_SPECS}
+    assert names["projection_enabled"].default is True
+    assert names["projection_shadow"].default is False
+
+
+def test_transcript_llm_summary_shadow_default_off():
+    from wuxing.config import EngineConfig
+    from wuxing.config_schema import FIELD_SPECS
+
+    assert EngineConfig().transcript_llm_summary_shadow is False
+    spec = next(f for f in FIELD_SPECS
+                if f.name == "transcript_llm_summary_shadow")
+    assert spec.default is False
+
+
+def test_transcript_llm_summary_enabled_default_on():
+    from wuxing.config import EngineConfig
+    from wuxing.config_schema import FIELD_SPECS
+
+    assert EngineConfig().transcript_llm_summary_enabled is True
+    spec = next(f for f in FIELD_SPECS
+                if f.name == "transcript_llm_summary_enabled")
+    assert spec.default is True
+    assert spec.desc
+
+
+def test_provider_model_advanced_params_validation():
+    from wuxing.config_schema import validate_config
+    base = {"providers": {"demo": {
+        "type": "openai", "models": [{
+            "id": "m1", "context_window": 123456, "max_tokens": 2048,
+            "temperature": 0.3, "reasoning_effort": "high"}]}}}
+    assert validate_config(base) == []
+    bad = {"providers": {"demo": {"type": "openai", "models": [{
+        "id": "m1", "temperature": 3.0, "reasoning_effort": "extreme"}]}}}
+    errors = validate_config(bad)
+    assert any("temperature" in e for e in errors)
+    assert any("reasoning_effort" in e for e in errors)
+    assert validate_config({"providers": {"demo": {"type": "openai", "models": [{
+        "id": "m1", "reasoning_effort": "max"}]}}}) == []
+
+
+def test_provider_credential_refs_validation():
+    """多 API：credential_refs 环境变量名数组；active 必须在列表内。"""
+    from wuxing.config_schema import validate_config
+
+    ok = {"providers": {"demo": {
+        "type": "openai",
+        "credential_ref": "DEMO_API_KEY_2",
+        "credential_refs": ["DEMO_API_KEY", "DEMO_API_KEY_2"]}}}
+    assert validate_config(ok) == []
+
+    bad = {"providers": {"demo": {
+        "type": "openai", "credential_refs": ["bad-key"]}}}
+    assert any("credential_refs" in e for e in validate_config(bad))
+
+    not_list = {"providers": {"demo": {
+        "type": "openai", "credential_refs": "DEMO_API_KEY"}}}
+    assert any("credential_refs" in e for e in validate_config(not_list))
+
+    mismatch = {"providers": {"demo": {
+        "type": "openai",
+        "credential_ref": "OTHER_API_KEY",
+        "credential_refs": ["DEMO_API_KEY"]}}}
+    assert any("credential_ref" in e for e in validate_config(mismatch))

@@ -1,0 +1,82 @@
+# WUXING 当前态（机器 SSOT）
+# 生成：python -m scripts.workflow_state --write
+# 仅 next_actions / blocked / measured 人工维护；其余字段由生成器覆盖。
+updated_at: '2026-12-29T03:25:10+00:00'
+branch: master
+commit: cb678938
+baseline:
+  engine:
+    passed: 2370
+    skipped: 1
+    failed: 0
+    source: engine-20261114-224412.log
+  frontend:
+    passed: 287
+    failed: 0
+    source: frontend-20261114-224412.log
+  algo:
+    passed: 251
+    skipped: 0
+    failed: 0
+    source: algo-20261114-224412.log
+  e2e:
+    passed: 20
+    total: 20
+    failed: 0
+    status: PASS
+    source: e2e-20261114-224923.log
+measured:
+  at: '2026-12-26T22:40:00+08:00'
+  engine:
+    passed: 3024
+    skipped: 1
+    failed: 1
+    source: local pytest 2026-12-26（切片 6 全量：3024 passed / 1 skipped / 1 failed；唯一失败=既有顺序
+      flake test_rename_without_display_keeps_auto，单跑通过；总 3026 用例）
+  rust:
+    tests: 247
+    parity_calls: 266
+    llm_parity_calls: 159
+    runner_fixtures: 2
+    source: cargo test --offline（wuxing-tools 99 + wuxing-ext 62 + wuxing-llm 36 +
+      wuxing-ext-sdk 5 + wuxing-contracts 4 + wuxing-runner 41）+ python -m scripts.tools_parity（266/266）+
+      python -m scripts.llm_parity（159/159）+ python -m scripts.runner_parity（2/2 全
+      9 字段）
+  frontend:
+    passed: 294
+    failed: 0
+    source: npm run check 2026-12-24（ci_check；typecheck/arch/node --test/build）
+  algo:
+    passed: 261
+    skipped: 0
+    failed: 0
+    source: local pytest 2026-12-26（切片 6 全量）
+  e2e:
+    passed: 23
+    total: 23
+    failed: 0
+    status: PASS
+    source: 2026-12-08 记录；2026-12-24 本轮未跑（无前端/壳改动）
+plans_open: []
+oq_open: []
+next_actions:
+- 先读 docs/WUXING_交接_下一会话_2026-12-28-Phase3切片3.md（本轮详细交接）
+- Phase 3 切片 3 已落（2026-12-28：ContextManifest 真字段 + T1 稳定前缀注入 + task_state/provenance
+  持久化；Rust 247 passed）；下一步=Phase 3 切片 4（FSC / checkpoint 折叠 / closure / reply_cache
+  / artifact index）
+- B4 扩展宿主已落地（2026-12-28：wasmtime 52.0.1 宿主 + SDK + fixture + 红线测试；契约 docs/WUXING_扩展系统_WIT契约_2026-12-26.md；B4
+  ADR §11）；剩 Phase 4 引擎装配接线（extension_enabled / isolated / preset / commands 壳路由 /
+  fingerprint）
+- Phase 3-6 路线图：上下文/T1/状态 → 引擎/编排/完成门 → 壳后端 → 默认切换（B7 推迟）
+- LLM 冻结待放行（技术债 §D）：weighted-dag Task 1.4 A/B；session-continuity fast 扩样本/verify 跳过
+  A/B；prompt-language 补采样 30 对
+- 可选：web_fetch 后续增强（gzip 解压 / 代理 / 非 Windows 传输）；shape.route 迁 golden_ratio 或 Rust
+  重写；复跑全量 E2E（沿用 23/23）
+- 门禁 pytest 3026 passed；golden 261；ruff/协议 TS+Rust/ci_check 全过；前端 294；cargo test 247；tools_parity
+  266/266；llm_parity 159/159；runner_parity 2/2 全字段；gen_html_entities_rs --check 一致
+blocked:
+- 真 LLM A/B 项被冻结政策阻塞（解冻时一并使用；技术债 §D D1-1..D1-3）
+- 既有已知 flake：session_titles 顺序（单跑通过）；test_stress_dag 可能超 30s
+- Windows 非 ASCII 工作区路径：cargo 需 ASCII CARGO_TARGET_DIR（见 Phase 0 ADR）
+- 本机无 C 编译器（gcc cc1 / MSVC）：ring 等需 C 编译的依赖仍不可构建；windows-sys raw-dylib 阻塞已解除（binutils
+  as/dlltool 在 ~/.cargo/bin，2026-12-27 验证 wasmtime 可构建；备选 winapi-util 0.1.10 pin）

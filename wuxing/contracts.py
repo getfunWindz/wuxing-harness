@@ -109,11 +109,145 @@ def _missing_claims(ws, claims, deliverables) -> list:
     return missing
 
 
+# 4B-1（2026-11-13）：任务请求产物路径——与 C1 声称缺件互补。
+# 只从任务文本抽取「看起来要产出」的路径；软观测（不改变通过语义），
+# 先积累误伤率再决定是否硬化（O3-D1 纪律）。
+_PATH_EXT_RE = re.compile(r"\.[A-Za-z][A-Za-z0-9]{0,7}$")
+_TRIM_CHARS = "`'\"“”‘’()（）[]【】<>《》，。；、,;:：!?！？"
+_BACKTICK_RE = re.compile(r"`([^`\n]{1,180})`")
+_SLASH_PATH_RE = re.compile(
+    r"(?<![\w./-])("
+    r"(?:[\w.\-\u4e00-\u9fff*?]{2,}/)+"
+    r"(?:[\w.\-\u4e00-\u9fff*?]+(?:\.[A-Za-z][A-Za-z0-9]{0,7})?)?"
+    r")"
+)
+_INTENT_PATH_RE = re.compile(
+    r"(?:write|create|save|output|generate|produce|export|"
+    r"写入|写到|保存为|保存到|生成|创建|输出到|输出为|导出到|导出为|"
+    r"交付|产出|放到|放在|修改|更新|编辑|追加到|合并到|产物|交付物)"
+    r"\s*[：:,，]?\s*[`'\"“”‘’]?"
+    r"((?:\.[A-Za-z][\w.\-]{0,40})|"
+    r"(?:[\w.\-\u4e00-\u9fff]+(?:\.[A-Za-z][A-Za-z0-9]{0,7})))",
+    re.IGNORECASE,
+)
+_DOMAIN_PREFIX_RE = re.compile(
+    r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,6}$")
+_DRIVE_RE = re.compile(r"^[A-Za-z]:/")
+
+
+def _norm_path(p) -> str:
+    """路径展示口径：分隔符归一 + 去 ./ 前缀（不解析符号链接）。"""
+    s = str(p or "").strip().replace("\\", "/")
+    while s.startswith("./"):
+        s = s[2:]
+    return s
+
+
+def _as_requested_path(token) -> str | None:
+    """候选 token → 请求产物路径；噪声/越界/无扩展名裸词返回 None。"""
+    p = str(token or "").strip().strip(_TRIM_CHARS)
+    p = _norm_path(p)
+    if (not p or len(p) > 240 or any(ch.isspace() for ch in p)
+            or "://" in p or p.startswith(("/", "~"))
+            or _DRIVE_RE.match(p)):
+        return None
+    parts = p.split("/")
+    if any(part in (".", "..") for part in parts):
+        return None
+    if any(not part for part in parts[:-1]):
+        return None
+    if p.endswith("/"):
+        return p if len(parts[0]) >= 2 else None
+    if "*" in p or "?" in p or "[" in p:
+        return p
+    # 域名前缀（example.com/a.md）不是工作区相对路径
+    if "/" in p and _DOMAIN_PREFIX_RE.fullmatch(parts[0]):
+        return None
+    if "/" not in p and re.fullmatch(r"\.[A-Za-z][\w.\-]{0,40}", p):
+        return p  # .env 等点文件
+    if _PATH_EXT_RE.search(p):
+        return p
+    return None
+
+
+def extract_requested_paths(text) -> list:
+    """4B-1：从任务/目标文本抽取请求产物路径（保序去重）。
+
+    保守口径：反引号候选 + 含分隔符路径 + 写入动词后的裸文件名/点文件；
+    拒绝 URL、绝对路径、``..`` 逃逸、空白 token、无扩展名裸词。
+    """
+    src = str(text or "").replace("\\", "/")
+    hits: list[tuple[int, str]] = []
+    for m in _BACKTICK_RE.finditer(src):
+        span = m.group(1)
+        if " " in span or "\t" in span:
+            continue
+        hits.append((m.start(1), span))
+    for m in _SLASH_PATH_RE.finditer(src):
+        hits.append((m.start(1), m.group(1)))
+    for m in _INTENT_PATH_RE.finditer(src):
+        hits.append((m.start(1), m.group(1)))
+    found, seen = [], set()
+    for _, cand in sorted(hits, key=lambda row: row[0]):
+        p = _as_requested_path(cand)
+        if p and p not in seen:
+            seen.add(p)
+            found.append(p)
+    return found
+
+
+def missing_requested_paths(ws, requested, deliverables) -> list:
+    """4B-1：请求路径 ∉ deliverables/工作区 ⇒ missing（越界/异常跳过不判）。
+
+    目录（尾 ``/``）以「有产出在该目录下」为准——目录已存在但无产出仍算缺失；
+    通配符先匹配 deliverables，再匹配工作区文件（输入型请求不误报）。
+    """
+    import fnmatch
+
+    known = {_norm_path(p) for p in (deliverables or []) if _norm_path(p)}
+    missing = []
+    for raw in requested or []:
+        p = _norm_path(raw)
+        if (not p or p.startswith(("/", "~")) or _DRIVE_RE.match(p)
+                or any(part in (".", "..") for part in p.split("/"))):
+            continue
+        if p in known:
+            continue
+        if p.endswith("/"):
+            if any(k.startswith(p) for k in known):
+                continue
+            missing.append(p)
+            continue
+        if "*" in p or "?" in p or "[" in p:
+            if any(fnmatch.fnmatch(k, p) for k in known):
+                continue
+            root = getattr(ws, "root", None)
+            if root is not None:
+                try:
+                    if any(root.glob(p)):
+                        continue
+                except (OSError, ValueError):
+                    # 通配符扫描失败（权限/非法模式）⇒ 不阻断，按缺失记录
+                    pass
+            missing.append(p)
+            continue
+        try:
+            if ws is not None and ws.read(p) is not None:
+                continue
+        # 读取异常（越界/IO）⇒ 跳过不判（不得把不可读误报为缺件）
+        except Exception:  # noqa: S112
+            continue
+        missing.append(p)
+    return missing
+
+
 def contract_check(domain, out: str, unit_id: str, artifacts: list,
                    logs: list, write_ok: bool, read_ok: bool,
                    ws=None, deliverables=None,
                    require_run: bool = False, run_ok: bool = True,
-                   claim_report: list | None = None):
+                   claim_report: list | None = None,
+                   requested_paths: list | None = None,
+                   request_report: list | None = None):
     """契约校验：返回 UnitResult（通过）或 None（未收敛）。
 
     ws：产物写入（通过时写收口产物——原 runner._contract_check 行为）。
@@ -122,6 +256,8 @@ def contract_check(domain, out: str, unit_id: str, artifacts: list,
     必须有一次成功的 pytest 运行物证（输出含 passed 且无 failed/error）。
     claim_report（O3/C1 软观测）：execute 域通过时，将收敛文本中声称但未检出
     的产物路径 extend 入表（不改变通过语义——由调用方留痕/提醒）。
+    requested_paths/request_report（4B-1 软观测）：execute 域通过时，将任务文本
+    显式请求但未检出的产物路径 extend 入表（同 C1——不改变通过语义）。
     """
     from wuxing.protocols import Artifact, UnitResult
 
@@ -209,6 +345,11 @@ def contract_check(domain, out: str, unit_id: str, artifacts: list,
                 and str(out).strip()):
             claim_report.extend(_missing_claims(ws, _extract_claims(out),
                                                 deliverables))
+        # 4B-1（软观测）：任务请求产物缺失——不依赖收敛文本（纯工具轮也可判）
+        if (request_report is not None and domain.domain_id == "execute"
+                and requested_paths):
+            request_report.extend(
+                missing_requested_paths(ws, requested_paths, deliverables))
         return UnitResult(unit_id=unit_id, domain_id=domain.domain_id,
                           status="ok", artifacts=artifacts, logs=logs,
                           verdict_fail=verdict_fail)

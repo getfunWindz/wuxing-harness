@@ -8,11 +8,13 @@ def test_autocompact_config_defaults_and_schema():
     cfg = EngineConfig()
     assert cfg.auto_trim_enabled is True
     assert cfg.auto_trim_reserve_tokens == 16384
+    assert cfg.auto_trim_target_ratio == 0.9
     assert cfg.auto_compact_llm_enabled is False
     assert cfg.auto_compact_keep_recent_tokens == 20000
     spec = {s.name: s for s in FIELD_SPECS}
     assert spec["auto_trim_enabled"].default is True
     assert spec["auto_trim_reserve_tokens"].default == 16384
+    assert spec["auto_trim_target_ratio"].default == 0.9
     assert spec["auto_compact_llm_enabled"].default is False
     assert spec["auto_compact_keep_recent_tokens"].default == 20000
     assert spec["auto_trim_enabled"].type == "bool"
@@ -30,7 +32,8 @@ def _cfg(reserve=50, enabled=True):
     return EngineConfig(auto_trim_enabled=enabled,
                         auto_trim_reserve_tokens=reserve,
                         auto_trim_output_reserve_tokens=0,
-                        auto_trim_trigger_ratio=1.0)
+                        auto_trim_trigger_ratio=1.0,
+                        auto_trim_target_ratio=0.0)
 
 
 def _hist_msgs(pad=400):
@@ -368,3 +371,20 @@ def test_concurrent_compact_only_one_row_and_one_llm_call(tmp_path):
     rows = [t for t in state_a.turns if t.get("type") == "compaction"]
     assert len(rows) == 1, f"只应写一行压缩记录（实际 {len(rows)}）"
     assert sorted(results) == [False, True]
+
+
+def test_trim_target_default_ratio_09():
+    from wuxing.config import EngineConfig
+    from wuxing.context_budget import trim_target
+    assert trim_target(EngineConfig(), 300, 250) == 225
+
+
+def test_trim_target_ratio_override():
+    from wuxing.context_budget import trim_target
+    cfg = _cfg()
+    assert trim_target(cfg, 300, 250) == 200          # 旧公式（默认）
+    cfg_ratio = _cfg()
+    cfg_ratio.auto_trim_target_ratio = 0.9
+    assert trim_target(cfg_ratio, 300, 250) == 225    # 250×0.9
+    cfg_ratio.auto_trim_target_ratio = 1.5            # 非法 → 旧公式
+    assert trim_target(cfg_ratio, 300, 250) == 200

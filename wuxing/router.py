@@ -5,7 +5,9 @@ import jieba
 RULES = [
     # 优先级：verify/plan 语义词先于 execute（真 LLM 冒烟发现：
     # “开发/实现”词会抢走验证/规划语义的碎片）
-    ("verify", ("验证", "测试", "审查", "校验", "检查", "check", "test", "verif", "review")),
+    ("verify", ("验证", "测试", "审查", "校验", "检查", "核对", "核验",
+                "复核", "是否符合", "是否满足", "check", "test", "verif",
+                "review")),
     ("plan",   ("方案", "规划", "计划", "路线", "design")),
     # user 收窄：专用短语（避免“用户系统”被误路由——“用户系统”应归 execute）
     ("user",   ("用户视角", "用户体验", "验收标准", "用户需求", "requirement")),

@@ -229,7 +229,10 @@ def _thresholds(engine) -> tuple[float, float]:
 
 def _skills_text(engine) -> str | None:
     """技能索引文本（与真实装配同一函数——段长/预算口径同源）。"""
-    msg = build_skill_index_msg(getattr(engine, "skills", None))
+    msg = build_skill_index_msg(
+        getattr(engine, "skills", None),
+        max_chars=int(getattr(getattr(engine, "cfg", None),
+                              "skill_index_max_chars", 8000) or 0))
     if msg is None:
         return None
     return str(msg.get("content") or "")
@@ -358,7 +361,10 @@ def preview_conversation(engine, conversation_path) -> dict:
             _texts["digest"] = digest
             segments.append(_seg("digest", "FSC 回退摘要", digest, reference=True))
     if src["skills"]:
-        _smsg = build_skill_index_msg(getattr(engine, "skills", None))
+        _smsg = build_skill_index_msg(
+            getattr(engine, "skills", None),
+            max_chars=int(getattr(getattr(engine, "cfg", None),
+                                  "skill_index_max_chars", 8000) or 0))
         if _smsg is not None:
             _stext = str(_smsg.get("content") or "")
             _texts["skills"] = _stext

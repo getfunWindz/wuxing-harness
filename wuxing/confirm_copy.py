@@ -35,7 +35,16 @@ TEMPLATES: dict[str, dict[str, str]] = {
         "hint": "请确认这是你自己启动或信任的服务。",
         "agent_reason": "（agent 说明：{reason}——AI 提供，未核实）",
     },
+    "skill_install": {
+        "title": "AI 想把一个新技能「{name}」装进你的技能库。",
+        "allow": "允许后：这个技能会被保存下来，以后的任务可以按需加载使用。",
+        "deny": "拒绝后：不会写入任何文件，AI 会收到拒绝。",
+        "hint": "技能内容由 AI 提供、未核实——请确认来源可信后再允许。",
+        "agent_reason": "（agent 说明：{reason}——AI 提供，未核实）",
+    },
 }
+
+INSTALL_ALLOW_LABEL = "允许安装"
 
 
 def unit_confirm_view(*, impact: dict | None = None,
@@ -94,3 +103,26 @@ def browser_access_view(*, address: str, source: str = "loopback",
     if len(title) > 200:
         title = title[:199] + "…"
     return {"title": title, "options": ["允许访问", "拒绝"]}
+
+
+def skill_install_view(*, name: str = "", agent_reason: str = "") -> dict:
+    """技能安装确认载荷（问题卡承载；四要素；title ≤200 字符）。"""
+    t = TEMPLATES["skill_install"]
+    nm = str(name or "").strip() or "未命名技能"
+    title = " ".join([t["title"].format(name=nm), t["allow"], t["deny"],
+                      t["hint"]])
+    reason = str(agent_reason or "").strip()
+    if reason:
+        title += t["agent_reason"].format(reason=reason[:60])
+    if len(title) > 200:
+        title = title[:199] + "…"
+    return {"title": title, "options": [INSTALL_ALLOW_LABEL, "拒绝"]}
+
+
+def parse_skill_install_decision(answer) -> bool:
+    """安装确认答复 → 是否批准（保守：仅认选项标签；歧义/缺失=拒绝）。"""
+    text = str(answer or "").strip()
+    cut = max(text.rfind("："), text.rfind(":"))
+    if cut >= 0:
+        text = text[cut + 1:].strip()
+    return text == INSTALL_ALLOW_LABEL

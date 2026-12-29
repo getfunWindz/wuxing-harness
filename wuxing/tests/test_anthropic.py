@@ -136,3 +136,49 @@ def test_anthropic_usage_input_unified_total_prompt():
     assert u["cache_read"] == 900
     assert u["cache_write"] == 50
     assert u["input"] >= u["cache_read"], "命中率口径 = read/input 必须 ≤1"
+
+
+def test_anthropic_last_message_cache_control():
+    """会话历史缓存：最后一条 user 消息打 cache_control（Pi 同款）。"""
+    calls = {}
+
+    class Http:
+        def post(self, url, **kw):
+            calls["body"] = kw["json"]
+            return FakeResp({"content": [{"type": "text", "text": "ok"}]})
+
+    p = AnthropicProvider(api_key="k", _http=Http())
+    p.chat([
+        {"role": "system", "content": "sys"},
+        {"role": "user", "content": "first"},
+        {"role": "assistant", "content": "answer"},
+        {"role": "user", "content": "latest"},
+    ])
+    body = calls["body"]
+    last = body["messages"][-1]
+    assert last["role"] == "user"
+    assert isinstance(last["content"], list)
+    assert last["content"][-1]["text"] == "latest"
+    assert last["content"][-1]["cache_control"] == {"type": "ephemeral"}
+    # 不改变文本与历史结构
+    assert body["messages"][-2]["content"] == "answer"
+
+
+def test_anthropic_last_message_tool_result_cache_control():
+    calls = {}
+
+    class Http:
+        def post(self, url, **kw):
+            calls["body"] = kw["json"]
+            return FakeResp({"content": [{"type": "text", "text": "ok"}]})
+
+    p = AnthropicProvider(api_key="k", _http=Http())
+    p.chat([
+        {"role": "user", "content": "hi"},
+        {"role": "assistant", "content": "call"},
+        {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "t1", "content": "result"}]},
+    ])
+    block = calls["body"]["messages"][-1]["content"][-1]
+    assert block["type"] == "tool_result"
+    assert block["cache_control"] == {"type": "ephemeral"}

@@ -27,7 +27,8 @@ import { createTopbar } from "../views/topbar.ts";
 import { createSettingsView } from "../views/settings/view.ts";
 import { createStream } from "../views/stream.ts";
 import { createFragment } from "../views/fragment.ts";
-import { deriveChatMessages, deriveArtifactRows, deriveBrainRows, deriveContextRows, deriveContextTarget, deriveDesignTicketRows, deriveNoticeRows, deriveTopbarAttrs, deriveUsageRows, normalizeTopbarVisible, recommendLine, shouldShowOnboard, toggleRecommendText, type NoticeViewRow, type SessionRow, type TopbarAttrId } from "../views/view-model.ts";
+import { openDagReplan } from "../views/dag-replan.ts";
+import { deriveChatMessages, deriveArtifactRows, deriveBrainRows, deriveContextRows, deriveContextTarget, deriveDesignTicketRows, deriveNoticeRows, deriveTopbarAttrs, deriveUsageRows, normalizeTopbarVisible, prefValueChanged, recommendLine, shouldShowOnboard, toggleRecommendText, type NoticeViewRow, type SessionRow, type TopbarAttrId } from "../views/view-model.ts";
 import { createDock, type ContextUnitView } from "../views/dock.ts";
 import { loadSessionRail } from "../views/session-rail.ts";
 import { openSearch, type SearchHandlers } from "../views/search.ts";
@@ -128,6 +129,9 @@ async function loadInteractionPrefs(wsId: string | null): Promise<void> {
 }
 
 function onPrefsChange(patch: Record<string, unknown>): void {
+  const changed = Object.keys(patch).some(
+    (key) => prefValueChanged(interactionPrefs[key], patch[key]));
+  if (!changed) return;   // 同值不保存/不重渲染（防 toggle 循环）
   const prev = interactionPrefs;
   interactionPrefs = { ...interactionPrefs, ...patch };
   confirmNotify.sync();
@@ -407,6 +411,7 @@ const railCallbacks = {
 
 // ---- 会话列表（B1：左栏「会话」区；新建会话 = 回到零态起新会话） ----
 let newSession = false;
+let submitPending = false;
 // E3-1/R5（T5）：隔离运行开关（提交时随任务带 isolate_run；默认关）
 let isolateRun = false;
 let railSessions: SessionRow[] = [];
@@ -572,6 +577,27 @@ const pickMode = (id: string): void => {
   );
 };
 
+/** 2026-11-23：切工作形式（档位）——用户级配置；失败/冲突后以服务端值为准。 */
+async function writeTier(values: Record<string, unknown>): Promise<void> {
+  try {
+    const out = await runtime.settings.writeConfig(
+      values, configRevision === null ? {} : { revision: configRevision },
+    );
+    configRevision = out.revision || configRevision;
+  } catch (err) {
+    void err; // 冲突/失败不静默改 UI：下面重读真实配置
+  }
+  try {
+    const cfg = await runtime.settings.readConfig();
+    workTier = String(cfg.values.speed_tier ?? "fast");
+    autoTier = Boolean(cfg.values.auto_tier ?? true);
+    configRevision = cfg.revision || null;
+  } catch (err) {
+    void err;
+  }
+  render();
+}
+
 /** 循迹设计态刷新（失败 → null——卡片隐藏，不造假）。 */
 function refreshDesignState(): void {
   if (!appStarted || appStopping) return;
@@ -684,6 +710,7 @@ const contextHandoff = (name: string): void => {
       contextBand = null;
       pendingSessionName = null;
       pendingModePicked = false;
+      submitPending = false;
       sessionMode = null;
       designState = null;
       void refreshDockContext();
@@ -890,6 +917,7 @@ const branchFromMessage = (round: number, _text: string): void => {
       activeFragmentRun = null;
       pendingSessionName = null;
       pendingModePicked = false;
+      submitPending = false;
       refreshContextPercent();
       refreshSessionMeta();
       void refreshDockContext();
@@ -1082,6 +1110,8 @@ const submitTaskText = (text: string, refs: readonly string[], unit = "",
     ? (pendingModePicked && pendingSessionName !== null ? pendingSessionName : "")
     : activeSession;
   newSession = false; // 提交即离开「新建会话」零态
+  submitPending = true;   // Bug#2：提交在途不得回闪 hero
+  render();
   const baseBody = taskSkills.length > 0
     ? `${t("composer.skillPrefix", { names: taskSkills.join("、") })}\n${text}`
     : text;
@@ -1100,6 +1130,7 @@ const submitTaskText = (text: string, refs: readonly string[], unit = "",
       taskSkills = [];
       pendingSessionName = null;
       pendingModePicked = false;
+      submitPending = false;
       refreshSessionMeta(); // 会话名已定 → 模式同步（editable 随轮次落地更新）
       invalidateObserved(); // 新任务 → 观测数据失效重取
       void refreshRailSessions().then(() => { render(); }); // 会话列表即时刷新
@@ -1111,6 +1142,8 @@ const submitTaskText = (text: string, refs: readonly string[], unit = "",
       render();
     }, () => {
       // 失败已在命令总线广播（onCommandFailure 呈现）——此处仅防未处理拒绝
+      submitPending = false;
+      render();
     });
   };
   // E2-1（J5）：仅用户技能（model_invocable=false）模型不可 load_skill
@@ -1481,6 +1514,20 @@ const hero = createHero(heroHost, {
 const fragment = createFragment(fragmentHost, {
   unitId: "", session: null, live: null, composer: null, onBack: closeFragment,
 });
+/** Wave3：打开 DAG 重规划模态框（当前账本快照 → JSON 编辑 → append-only）。 */
+function openDagReplanFor(runId: string): void {
+  const state = runtime.tasks.state();
+  const data = state.dagLedger?.data ?? null;
+  const cur = data?.current ?? null;
+  if (data === null || cur === null || data.live === false) return;
+  openDagReplan(document.body, {
+    fragments: cur.fragments ?? [],
+    owner: cur.owner ?? "",
+    onSubmit: async (fragments, reason, owner) =>
+      runtime.tasks.replanDag(runId, fragments, reason, owner),
+  });
+}
+
 const stream = createStream(streamHost, {
   state: INITIAL_TASK_STATE, // 服务在 start() 后才注册——初始用静态空态
   wsId: "",
@@ -1493,6 +1540,8 @@ const stream = createStream(streamHost, {
   onRollback: rollbackTask,
   onWorktreeApply: (rid: string) => { void runtime.tasks.applyWorktree(rid); },
   onWorktreeDiscard: (rid: string) => { void runtime.tasks.discardWorktree(rid); },
+  onDagRefresh: (rid: string) => { void runtime.tasks.fetchDagLedger(rid); },
+  onDagReplan: (rid: string) => { openDagReplanFor(rid); },
 });
 // Wave-2 T2：会话装载/空会话骨架（切换中不闪旧内容——先清后填 + 骨架提示）
 const sessionSkeleton = h("div", {
@@ -1500,9 +1549,16 @@ const sessionSkeleton = h("div", {
 });
 streamHost.prepend(sessionSkeleton);
 const composer = createComposer(composerHost, composerProps(true, false));
+// 2026-11-23：工作形式（档位）——模式 chip 二级菜单；配置级、随时可切。
+let workTier = "fast";
+let autoTier = true;
+let configRevision: string | null = null;
 const modeBar = createModeBar(modeBarHost, {
   current: "minimal-standard", editable: true, visible: false,
+  tier: workTier, autoTier,
   onPick: (id) => { pickMode(id); },
+  onPickTier: (id) => { void writeTier({ speed_tier: id }); },
+  onToggleAutoTier: () => { void writeTier({ auto_tier: !autoTier }); },
 });
 const designCard = createDesignCard(designCardHost, {
   visible: false, phase: "", round: 0, tickets: [], mapReady: false,
@@ -1581,6 +1637,7 @@ function render(): void {
       refreshContextPercent();
       pendingSessionName = null;
       pendingModePicked = false;
+      submitPending = false;
       refreshSessionMeta();
       void refreshDockContext();
       render();
@@ -1664,7 +1721,10 @@ function render(): void {
     && taskView.pendingConfirms.length === 0
     && taskView.result === null
     && taskView.taskText === "";
-  const zeroState = deriveZeroState({ activeSession, newSession, taskEmpty, sessionHasContent });
+  const zeroState = deriveZeroState({
+    activeSession, newSession, taskEmpty, sessionHasContent,
+    submitting: submitPending,
+  });
   heroHost.hidden = !zeroState;
   streamHost.hidden = zeroState;
   composerHost.hidden = zeroState;
@@ -1757,6 +1817,8 @@ function render(): void {
     onOpenArtifact: (path) => { openReport(path); },
     onWorktreeApply: (rid: string) => { void runtime.tasks.applyWorktree(rid); },
     onWorktreeDiscard: (rid: string) => { void runtime.tasks.discardWorktree(rid); },
+    onDagRefresh: (rid: string) => { void runtime.tasks.fetchDagLedger(rid); },
+    onDagReplan: (rid: string) => { openDagReplanFor(rid); },
     prefs: () => interactionPrefs,
     onPrefsChange,
   });
@@ -1770,7 +1832,11 @@ function render(): void {
     editable: sessionMode === null ? true : sessionMode.editable,
     visible: runtime.workspaces.activeId() !== null
       && (sessionMode === null || sessionMode.picker_enabled),
+    tier: workTier,
+    autoTier,
     onPick: pickMode,
+    onPickTier: (id) => { void writeTier({ speed_tier: id }); },
+    onToggleAutoTier: () => { void writeTier({ auto_tier: !autoTier }); },
   });
   const specWs = runtime.workspaces.activeId();
   designCard.update({
@@ -1804,6 +1870,8 @@ function render(): void {
 /** 订阅只在 start 成功后绑定（服务在 start 内注册——提前解析会抛「服务未注册」）。 */
 function bindSubscriptions(): void {
   let lastTaskStatus = "";
+  let lastCtxRefresh = 0;
+  let lastDagTerminalRun = "";
   runtime.tasks.subscribe(() => {
     const state = runtime.tasks.state();
     confirmNotify.sync();   // T-2：挂起集合变化 → 剪枝/通知（隐藏态）
@@ -1825,6 +1893,21 @@ function bindSubscriptions(): void {
     const wt = state.worktree;
     if (wt !== null && wt !== undefined && !wt.reviewed && !wt.busy) {
       void runtime.tasks.reviewWorktree(wt.runId);
+    }
+    // Wave3：当前 run 首次观测 → 取一次账本（默认 off 返回 enabled=false）
+    if (state.runId !== "" && state.dagLedger?.runId !== state.runId) {
+      void runtime.tasks.fetchDagLedger(state.runId);
+    }
+    // Wave3：终态补一次（首次拉取可能早于账本初始化/最终 replan）
+    if (TERMINAL_STATUSES.includes(state.status)
+        && lastDagTerminalRun !== state.runId && state.runId !== "") {
+      lastDagTerminalRun = state.runId;
+      void runtime.tasks.fetchDagLedger(state.runId);
+    }
+    // 2026-11-14：运行中节流刷新顶栏 ctx%（不再等终态；≥2s 一次）
+    if (state.status !== "idle" && Date.now() - lastCtxRefresh >= 2000) {
+      lastCtxRefresh = Date.now();
+      refreshContextPercent();
     }
     scheduler.schedule(render);
   });
@@ -1849,6 +1932,9 @@ runtime
       const value = Number(cfg.values.max_parallel_units);
       maxParallel = Number.isFinite(value) && value > 0 ? value : null;
       applyUiTheme(cfg.values.ui_theme);   // 主题随配置加载（默认 ink）
+      workTier = String(cfg.values.speed_tier ?? "fast");
+      autoTier = Boolean(cfg.values.auto_tier ?? true);
+      configRevision = cfg.revision || null;
       render();
     }).catch((err: unknown) => { void err; /* 并发上限/主题未知：默认值 */ });
     bootLine.textContent = "";

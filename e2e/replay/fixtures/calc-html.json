@@ -1,0 +1,54 @@
+{
+  "id": "calc-html",
+  "task_text": "建一个网页计算器 index.html",
+  "config": {},
+  "expected": {
+    "status": "done",
+    "goal_verified": true,
+    "units": [
+      [
+        "F-0001",
+        "execute",
+        "ok"
+      ],
+      [
+        "F-verify-goal",
+        "verify",
+        "ok"
+      ]
+    ],
+    "artifacts": [
+      "mock-goal.html",
+      "mock-result.md"
+    ],
+    "event_types": [
+      "UnitStarted",
+      "ContextManifestReady",
+      "UserPromptSubmit",
+      "UnitStateChanged",
+      "UsageUpdated",
+      "UnitStateChanged",
+      "UnitStateChanged",
+      "UnitDone",
+      "ArtifactWritten",
+      "UnitStarted",
+      "ContextManifestReady",
+      "UserPromptSubmit",
+      "UnitStateChanged",
+      "UsageUpdated",
+      "UnitStateChanged",
+      "UnitStateChanged",
+      "UnitDone",
+      "ArtifactWritten",
+      "TaskDone"
+    ],
+    "llm_calls": 2,
+    "t1_dag_hashes": [
+      "cf0bda99cb956fbd"
+    ],
+    "t1_frozen_hashes": [
+      "5fb353149f9f5611"
+    ],
+    "t1_prefix_sha": "04933bdce964d4ae"
+  }
+}

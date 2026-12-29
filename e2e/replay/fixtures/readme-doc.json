@@ -1,0 +1,53 @@
+{
+  "id": "readme-doc",
+  "task_text": "写一个项目 README.md 文档",
+  "config": {},
+  "expected": {
+    "status": "done",
+    "goal_verified": true,
+    "units": [
+      [
+        "F-0001",
+        "execute",
+        "ok"
+      ],
+      [
+        "F-verify-goal",
+        "verify",
+        "ok"
+      ]
+    ],
+    "artifacts": [
+      "mock-result.md"
+    ],
+    "event_types": [
+      "UnitStarted",
+      "ContextManifestReady",
+      "UserPromptSubmit",
+      "UnitStateChanged",
+      "UsageUpdated",
+      "UnitStateChanged",
+      "UnitStateChanged",
+      "UnitDone",
+      "ArtifactWritten",
+      "UnitStarted",
+      "ContextManifestReady",
+      "UserPromptSubmit",
+      "UnitStateChanged",
+      "UsageUpdated",
+      "UnitStateChanged",
+      "UnitStateChanged",
+      "UnitDone",
+      "ArtifactWritten",
+      "TaskDone"
+    ],
+    "llm_calls": 2,
+    "t1_dag_hashes": [
+      "18655d502d9af4eb"
+    ],
+    "t1_frozen_hashes": [
+      "b44284f8d3adf88f"
+    ],
+    "t1_prefix_sha": "3da2387098cc9381"
+  }
+}

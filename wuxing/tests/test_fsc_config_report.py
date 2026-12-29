@@ -8,12 +8,14 @@ def test_fsc_config_defaults_and_schema_consistent():
     from wuxing.config_schema import FIELD_SPECS
     c = EngineConfig()
     assert c.fsc_enabled is True, "用户裁决 2026-09-12：FSC 默认开（用户自主关闭）"
-    assert c.fsc_retention_rounds == 4
+    assert c.fsc_retention_rounds == 0, \
+        "2026-11-15 用户裁决：取消硬年龄上限（0=不按年龄淘汰）"
+    assert c.fsc_stale_rounds == 4, "陈旧提示阈值（不硬淘汰）"
     # 方案2（用户裁决 2026-09-12）：精确键语义——阈值死配置必须移除
     assert not hasattr(c, "fsc_match_threshold"), \
         "fsc_match_threshold 已废弃（精确键——设计修订 2026-09-12）"
     names = {s.name for s in FIELD_SPECS}
-    for k in ("fsc_enabled", "fsc_retention_rounds",
+    for k in ("fsc_enabled", "fsc_retention_rounds", "fsc_stale_rounds",
               "fsc_max_session_chars", "fsc_max_reuse", "fsc_total_char_budget"):
         assert k in names, k
     assert "fsc_match_threshold" not in names, "schema 同步移除（双写纪律）"

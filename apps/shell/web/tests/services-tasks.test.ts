@@ -418,21 +418,21 @@ test("思维链/单元产物归约：追加 + 去重 + 上限 + 新任务清空"
   }));
   service.applyEvent(event(3, "artifact_written", { unit_id: "u1", path: "a.md", kind: "md" }));
   service.applyEvent(event(4, "artifact_written", { unit_id: "u1", path: "a.md", kind: "md" }));
-  assert.deepEqual(service.state().thoughts, [{ unitId: "u1", round: 1, text: "先看仓库" }]);
+  assert.deepEqual(service.state().thoughts, [{ unitId: "u1", round: 1, text: "先看仓库", seq: 2 }]);
   assert.deepEqual(service.state().unitArtifacts, [{ unitId: "u1", path: "a.md", kind: "md" }]);
   for (let i = 0; i < 35; i += 1) {
     service.applyEvent(event(10 + i, "unit_reasoning", {
       unit_id: "u1", domain_id: "execute", round: i, text: `t${i}`,
     }));
   }
-  assert.equal(service.state().thoughts.length, 30, "思维链容量上限 30");
+  assert.equal(service.state().thoughts.length, 36, "思维链不设上限（2026-11-14）");
   assert.equal(service.state().thoughts.at(-1)?.text, "t34");
   service.applyEvent(event(100, "task_submitted", { task_text: "跑2" }, "w1", "r2"));
   assert.deepEqual(service.state().thoughts, [], "新任务清空思维链");
   assert.deepEqual(service.state().unitArtifacts, [], "新任务清空单元产物");
 });
 
-test("思维链增量归约（Task 3-1）：delta 追加建行 / 整段幂等合并 / 单条截断", () => {
+test("思维链增量归约（Task 3-1）：delta 追加建行 / 整段幂等合并 / 全量保留", () => {
   const service = createTaskService({
     rest: fakeRest(() => ({})),
     commands: createCommandBus(),
@@ -447,14 +447,14 @@ test("思维链增量归约（Task 3-1）：delta 追加建行 / 整段幂等合
     unit_id: "u1", domain_id: "execute", round: 1, text: "仓库",
   }));
   assert.deepEqual(service.state().thoughts, [
-    { unitId: "u1", round: 1, text: "先看仓库", streaming: true },
+    { unitId: "u1", round: 1, text: "先看仓库", streaming: true, seq: 2 },
   ]);
   // 整段到达：以整段为准替换（不重复追加一行）
   service.applyEvent(event(4, "unit_reasoning", {
     unit_id: "u1", domain_id: "execute", round: 1, text: "先看仓库再说",
   }));
   assert.deepEqual(service.state().thoughts, [
-    { unitId: "u1", round: 1, text: "先看仓库再说", streaming: false },
+    { unitId: "u1", round: 1, text: "先看仓库再说", streaming: false, seq: 2 },
   ]);
   // 重复整段（无 delta 流）：保持“追加”旧行为（不同调用各自成行）
   service.applyEvent(event(5, "unit_reasoning", {
@@ -467,7 +467,7 @@ test("思维链增量归约（Task 3-1）：delta 追加建行 / 整段幂等合
   }));
   assert.equal(service.state().thoughts.length, 3);
   assert.equal(service.state().thoughts[2]?.text, "第二轮");
-  // 单条截断 4000：delta 流累积封顶
+  // 2026-11-14：不做单条截断（全量累积）
   service.applyEvent(event(7, "unit_reasoning_delta", {
     unit_id: "u2", domain_id: "execute", round: 1, text: "x".repeat(3000),
   }));
@@ -475,7 +475,7 @@ test("思维链增量归约（Task 3-1）：delta 追加建行 / 整段幂等合
     unit_id: "u2", domain_id: "execute", round: 1, text: "y".repeat(3000),
   }));
   const thought = service.state().thoughts.find((t) => t.unitId === "u2");
-  assert.equal(thought?.text.length, 4000, "单条累计截断 4000");
+  assert.equal(thought?.text.length, 6000, "单条全量累积（不截断）");
   // 空 delta 不建行
   service.applyEvent(event(9, "unit_reasoning_delta", {
     unit_id: "u3", domain_id: "execute", round: 1, text: "",
@@ -750,4 +750,121 @@ test("worktree：ready 归约 + review/apply/discard 服务链路（E3-1/R5）",
   assert.ok(posts[1]?.path.includes("/tasks/r1/worktree/discard"),
             String(posts[1]?.path));
   assert.equal(service.state().worktree, null);
+});
+
+test("4B-4 通知归约：计划复用 / 上下文清单（新任务重置）", () => {
+  const service = createTaskService({
+    rest: fakeRest(() => ({})),
+    commands: createCommandBus(),
+    workspaceId: () => "w1",
+  });
+  service.applyEvent(event(1, "task_submitted", { task_text: "跑" }));
+  service.applyEvent(event(2, "plan_reused", {
+    unit_id: "p1", domain_id: "plan", artifact: "plan.md", goal: "做网站",
+  }));
+  service.applyEvent(event(3, "context_manifest", {
+    unit_id: "e1", domain_id: "execute", profile: "execute",
+    prefix_fp: "fp123", total_tokens: 123,
+    omitted: ["history"], retrieval: ["transcript_read"],
+    layer_sizes: { system: 100, unit: 23 },
+  }));
+  const s = service.state();
+  assert.equal(s.planReuse.length, 1);
+  assert.equal(s.planReuse[0]?.artifact, "plan.md");
+  assert.equal(s.contextManifest.length, 1);
+  assert.equal(s.contextManifest[0]?.totalTokens, 123);
+  assert.deepEqual(s.contextManifest[0]?.omitted, ["history"]);
+
+  service.applyEvent(event(4, "task_submitted", { task_text: "再跑" }));
+  assert.equal(service.state().planReuse.length, 0);
+  assert.equal(service.state().contextManifest.length, 0);
+});
+
+test("DAG 账本：拉取、投影、replan 成功与 owner 冲突", async () => {
+  const gets: string[] = [];
+  const posts: { path: string; body?: unknown }[] = [];
+  let seq = 1;
+  const ledger = (): unknown => ({
+    run_id: "r1", enabled: true, available: true, path: "/ws/dag.json",
+    task_id: "fp-1", error: "",
+    current: {
+      revision_id: `rev-${seq}`, seq,
+      task_id: "fp-1", owner: "conversation-1.jsonl", reason: "initial",
+      supersedes: null, front: seq === 1, created_at: 1,
+      tickets: ["T-1"], handoff_from: "",
+      fragments: [{ fragment_id: "F-1", domain: "execute",
+                    deps: [], deliverables: ["a.py"], text: "写 a" }],
+      conflict_edges: [],
+    },
+    revisions: [],
+  });
+  const service = createTaskService({
+    rest: {
+      async get<T>(path: string): Promise<T> {
+        gets.push(path);
+        return ledger() as T;
+      },
+      async post<T>(path: string, body?: unknown): Promise<T> {
+        posts.push({ path, body });
+        if ((body as { owner?: string }).owner === "other") {
+          throw new Error("replan owner 不匹配");
+        }
+        seq = 2;
+        return ledger() as T;
+      },
+    },
+    commands: createCommandBus(),
+    workspaceId: () => "w1",
+  });
+  service.applyEvent(event(1, "task_submitted", { task_text: "账本" }));
+  await service.fetchDagLedger("r1");
+  assert.ok(gets[0]?.endsWith("/tasks/r1/dag-ledger"), String(gets[0]));
+  assert.equal(service.state().dagLedger?.data?.current?.seq, 1);
+
+  const ok = await service.replanDag(
+    "r1", [{ fragment_id: "F-2" }], "ui_replan", "conversation-1.jsonl");
+  assert.equal(ok.ok, true);
+  assert.ok(posts[0]?.path.endsWith("/tasks/r1/dag-ledger/replan"));
+  assert.equal(service.state().dagLedger?.data?.current?.seq, 2);
+
+  const bad = await service.replanDag(
+    "r1", [{ fragment_id: "F-3" }], "ui_replan", "other");
+  assert.equal(bad.ok, false);
+  assert.match(bad.error ?? "", /owner/);
+});
+
+test("worktree：review 预检冲突/重叠 + apply_error 冲突路径", async () => {
+  const service = createTaskService({
+    rest: {
+      async get<T>(): Promise<T> {
+        return {
+          run_id: "r1", path: "C:/ws/.wuxing/worktrees/r1", status: "done",
+          files: [{ status: "??", path: "mock-plan.md" }],
+          diff: "diff --git a/mock-plan.md b/mock-plan.md",
+          applicable: false, apply_error: "error: mock-plan.md: already exists",
+          conflicts: [{ path: "mock-plan.md",
+                        reason: "error: already exists" }],
+          overlaps: [{ run_id: "r0", paths: ["mock-plan.md"] }],
+        } as unknown as T;
+      },
+      async post<T>(): Promise<T> { return {} as T; },
+    },
+    commands: createCommandBus(),
+    workspaceId: () => "w1",
+  });
+  service.applyEvent(event(1, "task_submitted", { task_text: "隔离任务" }));
+  service.applyEvent(event(2, "worktree_ready",
+    { path: "C:/ws/.wuxing/worktrees/r1" }));
+  await service.reviewWorktree("r1");
+  const wt = service.state().worktree;
+  assert.equal(wt?.applicable, false);
+  assert.equal(wt?.conflicts[0]?.path, "mock-plan.md");
+  assert.equal(wt?.overlaps[0]?.run_id, "r0");
+
+  service.applyEvent(event(3, "worktree_apply_error",
+    { error: "应用失败（冲突需人工处理）", conflicts: ["mock-plan.md"] }));
+  const failed = service.state().worktree;
+  assert.equal(failed?.notice?.kind, "apply_failed");
+  assert.equal(failed?.applicable, false);
+  assert.equal(failed?.conflicts[0]?.path, "mock-plan.md");
 });

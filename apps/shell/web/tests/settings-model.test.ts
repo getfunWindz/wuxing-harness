@@ -8,8 +8,12 @@ import {
   controlKind,
   deriveFields,
   fieldSourceKey,
+  normalizeCredentialRefs,
+  nextCredentialRef,
   providerCredentialRef,
   realShapeCredentialRefs,
+  presetSummary,
+  visibleOptions,
 } from "../src/views/settings/model.ts";
 import { DICTS } from "../src/views/i18n.ts";
 
@@ -36,8 +40,8 @@ test("fieldSourceKey：配置来源本地化键（U10——未知回退默认）
   assert.equal(fieldSourceKey("whatever"), "settings.field.sourceDefault");
 });
 
-test("字段白名单：机制 24 项（含沙箱开关/档位/模板 + 权限剖面 + 内容信任 + 黄金期阈值对）；模型 4 项", () => {
-  assert.equal(MECHANISM_FIELDS.length, 24);
+test("字段白名单：机制 37 项（含沙箱/权限/上下文机制）；模型 4 项", () => {
+  assert.equal(MECHANISM_FIELDS.length, 37);
   assert.ok(MECHANISM_FIELDS.includes("sandbox_enabled"));
   assert.ok(MECHANISM_FIELDS.includes("sandbox_mode"));
   assert.ok(MECHANISM_FIELDS.includes("sandbox_container_template"));
@@ -46,6 +50,9 @@ test("字段白名单：机制 24 项（含沙箱开关/档位/模板 + 权限�
   assert.ok(MECHANISM_FIELDS.includes("fsc_enabled"));
   assert.ok(MECHANISM_FIELDS.includes("context_golden_pct"));
   assert.ok(MECHANISM_FIELDS.includes("context_managed_pct"));
+  for (const name of ["transcript_enabled", "transcript_llm_summary_enabled", "transcript_llm_summary_shadow", "projection_enabled", "projection_shadow", "plan_memo_enabled", "plan_barrier_enabled", "prefix_store_enabled", "context_budget_tokens", "auto_trim_enabled", "auto_compact_llm_enabled"]) {
+    assert.ok(MECHANISM_FIELDS.includes(name), name);
+  }
   assert.deepEqual(MODEL_FIELDS, ["llm", "router", "llm_max_retries", "llm_timeout"]);
 });
 
@@ -142,4 +149,61 @@ test("deriveFields：标签走 i18n（非参数名原文）", () => {
   assert.equal(fields.length, 1);
   assert.notEqual(fields[0]!.label, "max_parallel_units", "标签应为中文而非参数名");
   assert.ok(fields[0]!.label.length > 0);
+});
+
+test("预设摘要：上下文/输出/思考/温度（厂商默认）", () => {
+  const text = presetSummary({
+    context_window: 1000000, max_tokens: 384000,
+    reasoning_effort: "high", efforts: ["low", "high", "max"],
+    temperature: null, max_tokens_field: "max_tokens", known: true,
+  });
+  assert.ok(text.includes("1,000,000"), text);
+  assert.ok(text.includes("384,000"), text);
+  assert.ok(text.includes("厂商默认"), text);
+  assert.ok(text.includes("高"), "三档 low/high/max 的中间档为 high：" + text);
+});
+
+test("预设摘要：偶数档取偏下中间（GPT-5 四档 → 中）", () => {
+  const text = presetSummary({
+    context_window: 400000, max_tokens: 128000,
+    efforts: ["low", "medium", "high", "xhigh"],
+    temperature: null, known: true,
+  });
+  assert.ok(text.includes("中"), text);
+});
+
+test("预设摘要：未知模型明确标注", () => {
+  const text = presetSummary(undefined);
+  assert.ok(text.includes("未识别"), text);
+});
+
+
+test("speed_tier 下拉隐藏兼容别名（standard/audit）", () => {
+  assert.deepEqual(
+    visibleOptions("speed_tier", ["fast", "normal", "max", "standard", "audit"]),
+    ["fast", "normal", "max"],
+  );
+  assert.deepEqual(visibleOptions("other", ["a", "b"]), ["a", "b"]);
+});
+
+
+test("normalizeCredentialRefs：active 优先/去重/单 active 兼容", () => {
+  assert.deepEqual(normalizeCredentialRefs("demo", {
+    credential_ref: "B", credential_refs: ["A", "B", "A"],
+  }), ["A", "B"]);
+  assert.deepEqual(normalizeCredentialRefs("demo", {
+    credential_ref: "B",
+  }), ["B"]);
+  assert.deepEqual(normalizeCredentialRefs("demo", {
+    credential_ref: "B", credential_refs: ["A"],
+  }), ["B", "A"]);
+  assert.deepEqual(normalizeCredentialRefs("demo", {}), []);
+});
+
+test("nextCredentialRef：同基名递增，不覆盖已有", () => {
+  assert.equal(nextCredentialRef("DEMO_API_KEY", []), "DEMO_API_KEY");
+  assert.equal(nextCredentialRef("DEMO_API_KEY", ["DEMO_API_KEY"]),
+               "DEMO_API_KEY_2");
+  assert.equal(nextCredentialRef("DEMO_API_KEY",
+    ["DEMO_API_KEY", "DEMO_API_KEY_2"]), "DEMO_API_KEY_3");
 });

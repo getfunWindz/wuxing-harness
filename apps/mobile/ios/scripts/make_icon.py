@@ -94,7 +94,14 @@ def main() -> None:
     ICONSET.mkdir(parents=True, exist_ok=True)
     write_json(ASSETS / "Contents.json", {"info": {"author": "xcode", "version": 1}})
 
-    master = make_master()
+    logo = ROOT.parents[2] / "assets" / "logo" / "wuxing-mark-a-1024.png"
+    if logo.is_file():
+        src = Image.open(logo).convert("RGBA")
+        paper = Image.new("RGBA", src.size, PAPER + (255,))
+        paper.alpha_composite(src)
+        master = paper
+    else:
+        master = make_master()
     # (filename, pixel size, idiom, scale, point size)
     entries = [
         ("icon-40.png", 40, "iphone", "2x", "20x20"),

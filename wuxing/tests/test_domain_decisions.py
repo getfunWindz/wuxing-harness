@@ -14,7 +14,8 @@ def test_engine_no_verify_fallback_chain():
     import tempfile
 
     from wuxing.engine import Engine
-    eng = Engine(workdir=pathlib.Path(tempfile.mkdtemp()), auto_confirm=True)
+    eng = Engine(workdir=pathlib.Path(tempfile.mkdtemp()), auto_confirm=True,
+                 cfg=__import__("wuxing.config", fromlist=["EngineConfig"]).EngineConfig(speed_tier="normal"))
     frags = eng._build_fragments("写一篇请假邮件")  # 无 verify 语义
     # 不再有 F-verify0 机械补链
     assert not any(f["fragment_id"] == "F-verify0" for f in frags)

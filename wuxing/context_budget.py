@@ -40,33 +40,42 @@ def trim_text_tail(text: str, budget_tokens: int, estimator) -> tuple:
 
 
 def trim_text_tail_keep_header(text: str, budget_tokens: int, estimator) -> tuple:
-    """保留首行头（如 `[会话历史]`）+ 尾部；返回 (text, trimmed_chars)。"""
+    """保留首行头（如 `[会话历史]`）+ 尾部；返回 (text, trimmed_chars)。
+
+    预算 ≤0 或头本身超预算时仍保留首行（不产生空消息——2026-11-30 C 方案）。
+    """
     s = str(text or "")
-    if "\n" not in s or budget_tokens <= 0:
+    if "\n" not in s:
         return trim_text_tail(s, budget_tokens, estimator)
     header, body = s.split("\n", 1)
+    if budget_tokens <= 0:
+        return header, len(s) - len(header)
     if estimator(header) >= budget_tokens:
-        return "", len(s)
-    body_trim, _cut = trim_text_tail(body, budget_tokens - estimator(header),
-                                     estimator)
+        return header, len(s) - len(header)
+    body_trim, _cut = trim_text_tail(
+        body, max(0, budget_tokens - estimator(header) - 1), estimator)
     result = header + (("\n" + body_trim) if body_trim else "")
     return result, len(s) - len(result)
 
 
-def enforce_budget(messages: list, budget_tokens: int, estimator) -> tuple:
+def enforce_budget(messages: list, budget_tokens: int, estimator, *,
+                   boundary_only: bool = False) -> tuple:
     """在装配后的消息列表上执行预算裁剪（通用；确定性）。
 
     返回 (messages, trimmed)：trimmed = [{"key": "digest|history|prefix", "chars": n}]。
     无预算（≤0）或已在预算内 → 原样返回（浅拷贝——外层不持有引用）。
     """
     msgs, trimmed, _kept = enforce_budget_indexed(
-        messages, budget_tokens, estimator)
+        messages, budget_tokens, estimator, boundary_only=boundary_only)
     return msgs, trimmed
 
 
-def enforce_budget_indexed(messages: list, budget_tokens: int, estimator) -> tuple:
+def enforce_budget_indexed(messages: list, budget_tokens: int, estimator, *,
+                           boundary_only: bool = False) -> tuple:
     """同 enforce_budget；额外返回保留消息的原始索引（升序）。
 
+    boundary_only=True（C 方案）：只裁 digest/history 结构化块，**不删除任意
+    消息**；仍超预算 → 追加 `{"key": "over_budget"}`（失败可见）。
     预览侧按索引把裁剪结果精确映射回 FSC 前缀消息（同内容消息不串位）。
     """
     msgs = [dict(m) for m in (messages or [])]
@@ -104,6 +113,14 @@ def enforce_budget_indexed(messages: list, budget_tokens: int, estimator) -> tup
             msgs[i]["content"] = shrunk
             break
 
+    # C 方案（2026-11-30）：自动压缩到此为止——不删任意消息；仍超预算可见。
+    if boundary_only:
+        if sum(est(m) for m in msgs) > budget_tokens:
+            trimmed.append({
+                "key": "over_budget",
+                "chars": sum(len(str(m.get("content", ""))) for m in msgs)})
+        return msgs, trimmed, [origin[id(m)] for m in msgs]
+
     # 3) FSC 前缀：从最旧整条移除（保护 system/最后一条 user/技能/共享）
     #    回归修复（2026-10-03 真跑实证）：删除会使后续消息索引位移——keep
     #    必须按对象身份（id）判定，否则旧的索引会误删当前 prompt（input 清空
@@ -116,6 +133,9 @@ def enforce_budget_indexed(messages: list, budget_tokens: int, estimator) -> tup
     for i, m in enumerate(msgs):
         content = str(m.get("content", ""))
         if content.startswith((_SKILLS_PREFIX, _SHARED_PREFIX)):
+            keep.add(i)
+        if m.get("_pinned") or m.get("_pinned_ledger"):
+            # T1 初始任务/常驻台账：预算裁剪不得静默淘汰（用户裁决 2026-11-18/20）
             keep.add(i)
     keep_ids = {id(msgs[i]) for i in keep}
     i = start
@@ -160,6 +180,28 @@ def auto_trigger_budget(cfg, window: int) -> int:
     return trigger
 
 
+def checkpoint_budget(cfg, window: int) -> tuple[int, int]:
+    """T1 checkpoint 的 (max_tokens, keep_tokens)：按窗口钳制。
+
+    大窗口保持既有默认（reserve/keep 原值）；小窗口把 reserve 限制到窗口 1/4，
+    并确保 keep < max_tokens（否则 checkpoint 永不触发）。
+    """
+    try:
+        w = max(0, int(window or 0))
+        reserve_cfg = max(0, int(getattr(
+            cfg, "auto_trim_reserve_tokens", 16384) or 0))
+        keep_cfg = max(0, int(getattr(
+            cfg, "auto_compact_keep_recent_tokens", 20000) or 0))
+    except (TypeError, ValueError):
+        return 0, 0
+    if w <= 0:
+        return 0, 0
+    reserve = min(reserve_cfg, w // 4)
+    max_tokens = max(1024, w - reserve)
+    keep = min(keep_cfg, max(0, max_tokens - 1024))
+    return max_tokens, keep
+
+
 def effective_keep_recent(cfg, window: int) -> int:
     """LLM 链保留区（token）：绝对保留值，以 (W−O)×16% 封顶（E2-2 · K2）。
 
@@ -181,7 +223,18 @@ def effective_keep_recent(cfg, window: int) -> int:
 
 
 def trim_target(cfg, window: int, trigger: int) -> int:
-    """滞回目标线：max(window−2×reserve, window/2)，以触发线为上限（防小窗口倒挂）。"""
+    """滞回目标线：max(window−2×reserve, window/2)，以触发线为上限（防小窗口倒挂）。
+
+    2026-12-06：`auto_trim_target_ratio` ∈ (0,1] 时优先按比例（target=trigger×ratio），
+    用于按真实数据调 64k 软目标；0/非法 → 旧公式（默认逐字节不变）。
+    """
+    try:
+        ratio = float(getattr(cfg, "auto_trim_target_ratio", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        ratio = 0.0
+    if 0 < ratio <= 1:
+        return max(1, min(int(trigger or 1),
+                          int(int(trigger or 0) * ratio)))
     try:
         w = int(window or 0)
         r = int(getattr(cfg, "auto_trim_reserve_tokens", 16384) or 0)
@@ -228,7 +281,27 @@ def apply_auto_trim(messages: list, cfg, window: int, estimator,
     if est_total <= trigger:
         return messages, [], 0, False
     target = trim_target(cfg, window, trigger)
-    out, trimmed = enforce_budget(messages, target, estimator)
+    # C 方案（2026-11-30）：自动链只做边界压缩，不删任意消息。
+    out, trimmed = enforce_budget(messages, target, estimator,
+                                  boundary_only=True)
+    # 2026-12-06：拆分信号——超过滞回目标但仍在模型输入上限内 = over_target（软）；
+    # 超过输入上限（window - output reserve）= over_budget（硬）。
+    trimmed = [t for t in trimmed if t.get("key") != "over_budget"]
+    post = sum(estimator(str(m.get("content", ""))) for m in out)
+    try:
+        output_reserve = max(0, int(getattr(
+            cfg, "auto_trim_output_reserve_tokens", 8192) or 0))
+    except (TypeError, ValueError):
+        output_reserve = 0
+    try:
+        input_cap = max(0, int(window or 0) - output_reserve)
+    except (TypeError, ValueError):
+        input_cap = 0
+    chars = sum(len(str(m.get("content", ""))) for m in out)
+    if post > target:
+        key = ("over_target" if input_cap > 0 and post <= input_cap
+               else "over_budget")
+        trimmed.append({"key": key, "chars": chars})
     return out, trimmed, target, True
 
 

@@ -1,3 +1,4 @@
+import json
 import pathlib
 import tempfile
 
@@ -119,3 +120,27 @@ def test_real_shape_success_writes_shape_cache(monkeypatch):
     eng._shape_or_cached("缓存写入守护任务")
     assert eng.shape_cache.get("缓存写入守护任务") is not None
     assert eng._shape_notice == "", "真实路径不应产生降级提示"
+
+
+def test_mock_shape_not_written_to_cache():
+    """4B-2：显式 mock 形状只留内存，不得落盘（防跨模式污染）。"""
+    cfg = EngineConfig(use_real_shape=False)
+    wd = pathlib.Path(tempfile.mkdtemp())
+    eng = Engine(cfg=cfg, workdir=wd)
+    task = "创建 csv_sum.py，读取 data.csv"
+    assert eng._build_fragments(task)
+    assert eng.shape_cache.get(task) is not None, "同进程内可复用（A/B 公平性）"
+    cache_file = wd / "shape_cache.json"
+    assert not cache_file.exists() or not json.loads(
+        cache_file.read_text(encoding="utf-8")).get("entries"), "mock 形状不得落盘"
+
+
+def test_mock_fragments_follow_task_text():
+    """4B-2：mock 形状的碎片目标来自任务文本，而不是固定请假模板。"""
+    eng = Engine(cfg=EngineConfig(use_real_shape=False),
+                 workdir=pathlib.Path(tempfile.mkdtemp()))
+    task = "创建 csv_sum.py，读取 data.csv，并生成 test_csv_sum.py 运行 pytest"
+    frags = eng._build_fragments(task)
+    assert frags
+    assert any("csv_sum.py" in f["text"] for f in frags)
+    assert all("请假" not in f["text"] for f in frags)

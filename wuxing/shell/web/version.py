@@ -6,3 +6,7 @@
 API_VERSION = 1
 API_PREFIX = f"/api/v{API_VERSION}"
 SHELL_VERSION = "p1"
+
+# Rust 迁移 Phase 0（2026-12-24）：契约版本（B3：Python SSOT → 生成 Rust/TS 类型）。
+# 事件/字段增删改语义变更时必须 +1 并重新生成（gen_protocol_ts / gen_protocol_rs）。
+CONTRACT_VERSION = 1

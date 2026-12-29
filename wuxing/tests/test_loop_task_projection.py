@@ -55,9 +55,16 @@ def test_projected_context_in_prompt():
     ws = Workspace(pathlib.Path(tempfile.mkdtemp()))
     llm = _Rec()
     r = Runner(cfg, DomainRegistry(cfg), ws, llm, BUILTIN_TOOLS(ws))
+    events = []
+    r.emit_event = events.append
     long_task = "开发企业级用户系统" + ("，包含登录注册/权限管理/订单/支付" * 25)
     r.run_unit("E-1", "execute", {"goal": "实现登录", "task": long_task,
                                   "plan": "", "result": "", "paths": ""})
+    manifests = [e for e in events if type(e).__name__ == "ContextManifestReady"]
+    assert manifests, [type(e).__name__ for e in events]
+    assert manifests[0].unit_id == "E-1"
+    assert manifests[0].profile == "execute"
+    assert manifests[0].total_tokens > 0
     usr = next(m for m in llm.seen[0] if m.get("role") == "user")["content"]
     expect = project_task_context(long_task, max_chars=200)
     assert expect in usr, "prompt 必须使用投影后任务上下文"

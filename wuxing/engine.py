@@ -4,6 +4,7 @@ import logging
 logger = logging.getLogger(__name__)
 import pathlib
 import tempfile
+import time
 
 
 def _builtin_skills_dir() -> pathlib.Path:
@@ -110,13 +111,28 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
                 cfg = EngineConfig(default_tools=tuple(CORE_TOOLS))
             else:
                 cfg = self._load_config_from_files()
-        self.cfg = cfg
+        # 2026-11-20：速度档位（standard=现状；fast/audit 只覆盖既有字段）
+        from wuxing.speed_tiers import apply_speed_tier
+        self._base_cfg = cfg
+        self.cfg = apply_speed_tier(cfg)
+        self._speed_tier = str(getattr(self.cfg, "speed_tier", "standard"))
+        # Rust 迁移 Phase 0（2026-12-24）：执行后端守卫（默认 python；rust 未实现 → fail-visible）
+        from wuxing.backend import resolve_execution_backend
+        resolve_execution_backend(self.cfg)
         # P3 T1：人工介入默认化——auto_confirm 显式覆盖 > cfg.confirm_auto > False
         if auto_confirm is None:
             auto_confirm = bool(getattr(cfg, "confirm_auto", False))
         self.auto_confirm = auto_confirm
         # 壳 P1 对齐项②：活动任务的取消令牌（None=无活动任务）
         self._cancel_token = None
+        # 2026-11-09 设计 v0.2：任务级 transcript-t2 记录器（旁路台账；默认关）
+        self._transcript = None       # T2 兼容别名
+        self._transcript_t2 = None
+        # 2026-11-18：会话级 transcript-t1（主、模型可见；flag 默认 off）
+        self._transcript_t1 = None
+        # Wave3（2026-12-06）：DAG 修订账本（默认 off；仅启用时写入/trace）
+        self._dag_ledger = None
+        self._dag_ledger_path = None
         # 真实形状化降级提示（每任务清空——报告尾注；见 _shape_or_cached）
         self._shape_notice = ""
         self._shape_quality_note = ""  # P0-2 B：拆分质量注记（报告可见）
@@ -279,7 +295,9 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
                                 tool_search_threshold=getattr(
                                     cfg, "tool_search_threshold", 20),
                                 mcp_always_load=getattr(
-                                    cfg, "mcp_always_load", ()))
+                                    cfg, "mcp_always_load", ()),
+                                skill_load_max_chars=getattr(
+                                    cfg, "skill_load_max_chars", 12000))
         # 配置补遗：全局工具白名单（pi defaultTools 参考）——引擎级工具（delegate/load_skill）
         # 与 MCP 工具（is_mcp——显式配置引入+permissions 闸+域白名单闸，不参与粗筛）不受过滤
         _preset_tools = self._preset_resolved.get("tools")
@@ -289,7 +307,9 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
             keep = set(_keep_src)
             # G4：isolated → 无引擎级豁免（扩展工具仍可由域白名单合并——但扩展已零装载）
             engine_level = (set() if self.isolated
-                            else {"delegate", "load_skill", "write_map", "write_spec",
+                            else {"delegate", "load_skill", "search_skills",
+                                  "install_skill",
+                                  "write_map", "write_spec",
                                   "web_fetch", "run_script",
                                   # E2-5（A10）：ask_user 引擎级（域白名单为闸——
                                   # 防 default_tools 粗筛剔除）
@@ -306,6 +326,8 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
         if self.isolated:
             # 无条件剥离（default_tools 可能被显式配置保留 load_skill）
             self.tools._tools.pop("load_skill", None)
+            self.tools._tools.pop("search_skills", None)
+            self.tools._tools.pop("install_skill", None)
         # P9 R1：执行单元回复缓存（重试/恢复/相似碎片复用）
         from wuxing.cache import ReplyCache, ShapeCache
         self.reply_cache = ReplyCache(self.state_root / "reply_cache.json",
@@ -328,12 +350,24 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
             self.tools.register(WriteMapTool(self.ws))
             self.tools.register(WriteSpecTool(self.ws))
             self.tools.register(UnclaimTicketTool(self.ws))
+        # 2026-11-09 设计 v0.2：transcript 取回工具（默认关；注册在 default_tools 粗筛之后）
+        if getattr(cfg, "transcript_enabled", False) and not self.isolated:
+            from wuxing.tools.transcript_tools import (
+                RequestContextTool,
+                TranscriptReadTool,
+                TranscriptSearchTool,
+            )
+            _get_transcript = lambda: getattr(self, "_transcript", None)
+            self.tools.register(TranscriptReadTool(_get_transcript))
+            self.tools.register(TranscriptSearchTool(_get_transcript))
+            self.tools.register(RequestContextTool(_get_transcript))
         # P5：确认关口（分层把关）
         from wuxing.confirm_gate import ConfirmGate
         self.confirm_gate = ConfirmGate(self.cfg, registry=self.registry)
         # L3：任务级共享区（碎片间协作——已完成碎片三要素 → 后续碎片有向注入）
         from wuxing.shared_context import FileCache, SharedContext
-        self.shared = SharedContext()
+        self.shared = SharedContext(max_chars=int(getattr(
+            cfg, "shared_max_chars", 2048) or 2048))
         self.file_cache = FileCache()
         # L1-1：trace 采集器（评测原料——观测层；与 session/provenance 并置）
         from wuxing.trace import TraceLogger
@@ -393,6 +427,7 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
             delay_ms=int(getattr(self.cfg, "tool_throttle_delay_ms", 25)))
         # FSC（2026-09-11 设计）：碎片会话延续池（opt-in——fsc_enabled）
         if getattr(self.cfg, "fsc_enabled", False) and not self.isolated:
+            from wuxing.fsc_store import pool_path, workspace_id_for
             from wuxing.session_pool import SessionPool
             try:
                 _spec = self.llm.spec() if hasattr(self.llm, "spec") else ""
@@ -402,14 +437,22 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
                 _spec,
                 getattr(self.cfg, "model_context_windows", None),
                 getattr(self.cfg, "default_context_window", 200_000))
+            _ws_id = workspace_id_for(self.state_root)
             self.session_pool = SessionPool(
-                retention_rounds=getattr(self.cfg, "fsc_retention_rounds", 4),
+                retention_rounds=getattr(self.cfg, "fsc_retention_rounds", 0),
                 max_session_chars=getattr(self.cfg, "fsc_max_session_chars", 65536),
                 max_reuse=getattr(self.cfg, "fsc_max_reuse", 3),
                 total_char_budget=getattr(self.cfg, "fsc_total_char_budget", 262144),
                 context_window=_window,
                 audit_ratio=getattr(self.cfg, "fsc_audit_ratio", 0.6),
-                switch_ratio=getattr(self.cfg, "fsc_switch_ratio", 0.8))
+                switch_ratio=getattr(self.cfg, "fsc_switch_ratio", 0.8),
+                stale_rounds=getattr(self.cfg, "fsc_stale_rounds", 4),
+                workspace_id=_ws_id,
+                persist_path=pool_path(self.state_root))
+            try:
+                self.session_pool.load_persisted()
+            except Exception as exc:
+                logger.debug("FSC 池恢复失败（忽略）：%s", exc)
         else:
             self.session_pool = None
         self.orchestrator = Orchestrator(self.cfg, self.registry, self.ws,
@@ -550,7 +593,9 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
                 self.cfg, "tool_search_enabled", True),
             tool_search_threshold=getattr(
                 self.cfg, "tool_search_threshold", 20),
-            mcp_always_load=getattr(self.cfg, "mcp_always_load", ()))
+            mcp_always_load=getattr(self.cfg, "mcp_always_load", ()),
+            skill_load_max_chars=getattr(
+                self.cfg, "skill_load_max_chars", 12000))
         sub_tools.set_ext_interceptor(self._ext_tool_interceptor)
         # SEC3：子工具同策略（修复历史缺口——子路径此前未挂守卫）
         from wuxing.permissions import apply_tool_policy as _apply_policy
@@ -564,7 +609,8 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
                      provenance=self.provenance, skills=self.skills,
                      shared=self.shared, trace=self.trace,
                      ext_segments=self._ext_segments,
-                     skills_disabled=self._skills_disabled)
+                     skills_disabled=self._skills_disabled,
+                     brain_gate=getattr(self, "_brain_gate", None))
         sub._delegate_domain = domain
         return sub, (lambda: None)
 
@@ -695,10 +741,13 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
         报告注记，不静默）。
         """
         on_event = self._wrap_events(on_event)
+        self._refresh_cache_key(conversation)
         token = CancellationToken()
         self._cancel_token = token
         self._shape_notice = ""  # 新任务：清空形状化降级提示
         self._shape_quality_note = ""  # P0-2 B：拆分质量注记（新任务清空）
+        self._begin_brain_gate()
+        res = None
         try:
             res = self._run_task_impl(task_text, on_event, conversation, token,
                                       references=references,
@@ -707,6 +756,7 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
             self._maybe_close_browser_views(res)
             return res
         finally:
+            self._commit_brain_gate(res)
             if self._cancel_token is token:
                 self._cancel_token = None
 
@@ -801,9 +851,601 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
                     except Exception as exc:
                         logger.debug("归档缓存失效失败（不阻断）：%s", exc)
 
+    def _plan_memo_seed(self, task_text: str, mode: str, goal: str):
+        """A0 计划记忆查询（默认关；命中返回 PlanMemoEntry，未命中 None）。"""
+        if not getattr(self.cfg, "plan_memo_enabled", False):
+            return None
+        from wuxing.plan_memo import PlanMemo
+        from wuxing.task_identity import task_fingerprint
+        fp = task_fingerprint(task_text, mode=mode)
+        return PlanMemo(self.workdir).lookup(fp, goal)
+
+    def _refresh_cache_key(self, conversation) -> None:
+        """D1：provider/reply 缓存键按会话隔离（headless 保持 workspace 键）。"""
+        import hashlib as _hashlib
+
+        from wuxing.task_identity import conversation_id
+        scope = ""
+        path = getattr(conversation, "path", None) if conversation is not None else None
+        if str(getattr(self.cfg, "provider_cache_scope", "conversation")) == "workspace":
+            path = None
+        if path:
+            try:
+                scope = conversation_id(path, self._mode_id(conversation))
+            except Exception:
+                # 会话键解析失败 → 回退 workspace（不阻断）
+                scope = ""
+        self._cache_key = _hashlib.sha256(
+            f"{self.state_root}|{scope}".encode()).hexdigest()[:48]
+        try:
+            self.llm._cache_key = self._cache_key
+        except Exception as exc:
+            logger.debug("缓存键刷新失败（鸭子类型不阻断）：%s", exc)
+        router = getattr(self, "router", None)
+        if router is not None and hasattr(router, "_cache_key"):
+            router._cache_key = self._cache_key
+
+    def _mode_id(self, conversation) -> str:
+        """当前模式 id（minimal-<variant> / theroad）。"""
+        mode = self._session_mode(conversation)
+        if mode.get("mode") == "theroad":
+            return "theroad"
+        return f"{mode.get('mode')}-{mode.get('variant')}"
+
+    def _start_transcript(self, task_text, conversation):
+        """按任务谱系建立 transcript-t2（旁路台账；默认开；失败不阻断任务）。"""
+        if self.isolated or not getattr(self.cfg, "transcript_enabled", False):
+            self._transcript = None
+            self._transcript_t2 = None
+            if getattr(self, "orchestrator", None) is not None:
+                self.orchestrator.transcript = None
+            return None
+        from wuxing.task_identity import task_fingerprint, transcript_task_id
+        from wuxing.transcript import TranscriptRecorder, TranscriptStore
+        mode = self._mode_id(conversation)
+        task_id = transcript_task_id(
+            self.state_root, task_text, mode,
+            conversation_path=getattr(conversation, "path", ""))
+        path = self.state_root / ".wuxing" / "transcripts" / f"{task_id}.jsonl"
+        rec = TranscriptRecorder(TranscriptStore(path), task_id, trace=self.trace)
+        rec.task(text=task_text, fingerprint=task_fingerprint(task_text, mode),
+                 workspace=str(self.state_root), mode=mode)
+        rec.phase("design" if self._theroad_design_needed(conversation) else "plan")
+        self._transcript = rec
+        self._transcript_t2 = rec
+        self.orchestrator.transcript = rec
+        return rec
+
+    def _start_session_transcript(self, task_text, conversation, *,
+                                  append_user: bool = True):
+        """建立 transcript-t1（会话级、模型可见的主 transcript）。
+
+        flag `session_transcript_enabled` 默认 off；无 conversation 时不建
+        （无会话键）。失败不阻断任务（trace 可见）。
+        """
+        self._transcript_t1 = None
+        if getattr(self, "orchestrator", None) is not None:
+            self.orchestrator.session_transcript = None
+            if getattr(self.orchestrator, "runner", None) is not None:
+                self.orchestrator.runner.session_transcript = None
+        if self.isolated or not getattr(self.cfg, "session_transcript_enabled",
+                                        False):
+            return None
+        path = getattr(conversation, "path", None) if conversation is not None \
+            else None
+        if path is None:
+            return None
+        from wuxing.session_transcript import SessionTranscript
+        from wuxing.task_identity import session_transcript_id
+        mode = self._mode_id(conversation)
+        session_id = session_transcript_id(path, mode)
+        target = (self.state_root / ".wuxing" / "transcripts" / "t1"
+                  / f"{session_id}.jsonl")
+        try:
+            rec = SessionTranscript(target, session_id=session_id)
+            if append_user and str(task_text or "").strip():
+                rec.append_user_turn(task_text)
+        except (OSError, ValueError) as exc:
+            logger.debug("transcript-t1 初始化失败（不阻断）：%s", exc)
+            if self.trace is not None:
+                try:
+                    self.trace.log("session_transcript_t1_init_failed", "", "",
+                                   error=f"{type(exc).__name__}: {exc}")
+                except Exception as trace_exc:
+                    logger.debug("T1 初始化失败留痕失败（忽略）：%s", trace_exc)
+            return None
+        self._transcript_t1 = rec
+        self.orchestrator.session_transcript = rec
+        if getattr(self.orchestrator, "runner", None) is not None:
+            self.orchestrator.runner.session_transcript = rec
+        if self.trace is not None:
+            try:
+                self.trace.log("session_transcript_t1", "", "",
+                               session_id=session_id, path=str(target),
+                               messages=len(rec.messages()))
+            except Exception as exc:
+                logger.debug("T1 trace 记录失败（不阻断）：%s", exc)
+        return rec
+
+    def _close_task(self, task_text, units, artifacts, status) -> str:
+        """任务收口双写：旁路 closure JSON + T1 主 transcript 叙述。
+
+        flag `closure_enabled` 默认 off；acceptance 统一由任务结果派生
+        （产物存在 + verify 结论），side/main 共用同一判据集。失败不阻断。
+        """
+        if self.isolated or not getattr(self.cfg, "closure_enabled", False):
+            return ""
+        from wuxing.acceptance import build_task_acceptance
+        from wuxing.closure import build_closure, is_internal_artifact, save_closure
+        from wuxing.task_identity import task_fingerprint
+        conversation = getattr(self.orchestrator, "conversation", None)
+        mode = self._mode_id(conversation)
+        # 内部过程报告（plan/result/verdict 等）不是交付物；归档后路径会变
+        visible = [a for a in (artifacts or [])
+                   if not is_internal_artifact(a)]
+        items, derived = build_task_acceptance(visible, units)
+        depth = "shallow" if items else "none"
+        t1 = self._transcript_t1
+        try:
+            closure = build_closure(
+                task_id=task_fingerprint(task_text, mode=mode),
+                phase="task", intent=task_text, acceptance=items,
+                artifacts=[{"path": str(a.path),
+                            "kind": str(getattr(a, "kind", ""))}
+                           for a in visible],
+                provenance={"source": "task_end", "derived": derived,
+                            "status": str(status or ""),
+                            "units": len(units or []), "mode": mode},
+                depth=depth,
+                main_messages=(t1.messages(include_summaries=True)
+                               if t1 is not None else None),
+                session_id=(t1.session_id if t1 is not None else ""))
+        except (TypeError, ValueError) as exc:
+            logger.debug("closure 构建失败（不阻断）：%s", exc)
+            if self.trace is not None:
+                try:
+                    self.trace.log("closure_invalid", "", "",
+                                   error=f"{type(exc).__name__}: {exc}")
+                except Exception as trace_exc:
+                    logger.debug("closure 失败留痕失败（忽略）：%s", trace_exc)
+            return ""
+        try:
+            save_closure(self.state_root, closure)
+        except (OSError, TypeError, ValueError) as exc:
+            logger.debug("closure 写入失败（不阻断）：%s", exc)
+            if self.trace is not None:
+                try:
+                    self.trace.log("closure_write_failed", "", "",
+                                   error=f"{type(exc).__name__}: {exc}")
+                except Exception as trace_exc:
+                    logger.debug("closure 写入失败留痕失败（忽略）：%s", trace_exc)
+            return ""
+        closure_id = str(closure["closure_id"])
+        conflicts = list(closure.get("conflicts") or [])
+        if t1 is not None:
+            try:
+                if not any(str(m.get("_closure_id") or "") == closure_id
+                           for m in t1.messages()):
+                    t1.append_message({
+                        "role": "assistant",
+                        "content": closure["main_text"],
+                        "_closure_id": closure_id,
+                        "_conflicts": conflicts,
+                        "_authority": str(closure.get("authority") or "side"),
+                    }, lineage={"kind": "closure"})
+            except (OSError, ValueError) as exc:
+                logger.debug("closure 镜像 T1 失败（不阻断）：%s", exc)
+                if self.trace is not None:
+                    try:
+                        self.trace.log("closure_mirror_failed", "", "",
+                                       error=f"{type(exc).__name__}: {exc}")
+                    except Exception as trace_exc:
+                        logger.debug("closure 镜像留痕失败（忽略）：%s",
+                                     trace_exc)
+        if t1 is not None:
+            try:
+                from wuxing.task_header import build_ledger_message
+                ledger = build_ledger_message(
+                    constraints=closure["side"].get("constraints") or (),
+                    acceptance=closure["side"].get("acceptance") or (),
+                    closure_id=closure_id)
+                if ledger is not None:
+                    existing = {str(m.get("_ledger_key") or "")
+                                for m in t1.messages()
+                                if m.get("_pinned_ledger")}
+                    if ledger["_ledger_key"] not in existing:
+                        t1.append_message(ledger)
+            except (OSError, ValueError, KeyError) as exc:
+                logger.debug("常驻台账写入 T1 失败（不阻断）：%s", exc)
+                if self.trace is not None:
+                    try:
+                        self.trace.log("ledger_write_failed", "", "",
+                                       error=f"{type(exc).__name__}: {exc}")
+                    except Exception as trace_exc:
+                        logger.debug("台账留痕失败（忽略）：%s", trace_exc)
+        if self.trace is not None:
+            try:
+                self.trace.log("closure_written", "", "",
+                               closure_id=closure_id, depth=depth,
+                               acceptance=len(items), derived=derived,
+                               conflicts=len(conflicts))
+                if conflicts:
+                    self.trace.log(
+                        "closure_conflict", "", "", closure_id=closure_id,
+                        kinds=[str(c.get("kind") or "") for c in conflicts],
+                        count=len(conflicts))
+            except Exception as exc:
+                logger.debug("closure trace 记录失败（不阻断）：%s", exc)
+        # 旁路 transcript（T2）也落一条 closure：冲突标记可检索/可回放
+        t2 = getattr(self, "_transcript_t2", None) or getattr(
+            self, "_transcript", None)
+        if t2 is not None:
+            try:
+                t2.closure(closure_id=closure_id, depth=depth,
+                           acceptance=len(items), conflicts=conflicts,
+                           main_text=closure["main_text"])
+            except Exception as exc:
+                logger.debug("closure 写入 transcript-t2 失败（不阻断）：%s", exc)
+                if self.trace is not None:
+                    try:
+                        self.trace.log("closure_t2_write_failed", "", "",
+                                       error=f"{type(exc).__name__}: {exc}")
+                    except Exception as trace_exc:
+                        logger.debug("T2 closure 留痕失败（忽略）：%s", trace_exc)
+        return closure_id
+
+    def _apply_plan_memo(self, frags, task_text, conversation,
+                         on_event=None):
+        """A0：命中计划记忆时 seed plan 单元并跳过其调度（默认关）。"""
+        if not getattr(self.cfg, "plan_memo_enabled", False):
+            return {}, []
+        import hashlib
+
+        from wuxing.plan_memo import PlanMemo
+        from wuxing.protocols import Artifact, UnitResult
+        from wuxing.task_identity import task_fingerprint
+
+        fp = task_fingerprint(task_text, mode=self._mode_id(conversation))
+        memo = PlanMemo(self.workdir)
+        seeds = {}
+        for f in frags:
+            if f.get("domain") != "plan":
+                continue
+            goal = str(f.get("text") or task_text)
+            hit = memo.lookup(fp, goal)
+            if hit is None:
+                continue
+            artifact = str(hit.artifact or "")
+            path = self.workdir / artifact if artifact else None
+            if path is None or not path.is_file():
+                digest = hashlib.sha256(goal.encode("utf-8")).hexdigest()[:8]
+                artifact = f".wuxing/plans/memo/{fp}-{digest}.md"
+                target = self.workdir / artifact
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(hit.plan_text, encoding="utf-8")
+            seeds[f["fragment_id"]] = UnitResult(
+                unit_id=f["fragment_id"], domain_id="plan", status="ok",
+                artifacts=[Artifact(path=artifact, kind="plan",
+                                    producer_unit=f["fragment_id"])],
+                reply=hit.plan_text)
+            if self.trace is not None:
+                try:
+                    self.trace.log("plan_memo_hit", f["fragment_id"], "plan",
+                                   artifact=artifact, goal=goal[:120])
+                except Exception as exc:
+                    logger.debug("计划记忆命中记录失败（观测不阻断）：%s", exc)
+            _hits = getattr(self, "_plan_memo_hits", None)
+            if _hits is None:
+                _hits = self._plan_memo_hits = []
+            _hits.append(artifact)
+            if on_event is not None:
+                from wuxing.events import PlanReused
+                try:
+                    on_event(PlanReused(unit_id=str(f["fragment_id"]),
+                                        artifact=artifact,
+                                        goal=str(goal or "")[:200]))
+                except Exception as exc:
+                    logger.debug("PlanReused 事件发送失败（不阻断）：%s", exc)
+            if getattr(self, "_transcript", None) is not None:
+                self._transcript.plan(plan_id=f["fragment_id"],
+                                      artifact=artifact,
+                                      summary=hit.plan_text,
+                                      unit_id=f["fragment_id"])
+                self._transcript.unit_end(
+                    unit_id=f["fragment_id"], status="ok",
+                    artifacts=[artifact], evidence=["plan_memo"],
+                    verdict="", failure_class="")
+        return seeds, list(seeds.values())
+
+    def _plan_memo_note(self) -> str:
+        hits = list(getattr(self, "_plan_memo_hits", None) or [])
+        if not hits:
+            return ""
+        return "\n\n[计划复用] 命中计划记忆：" + "、".join(hits)
+
+    def _remember_plan(self, frags, task_text, conversation, units) -> None:
+        """A0：把成功的 plan 单元写入计划记忆（默认关）。"""
+        if not getattr(self.cfg, "plan_memo_enabled", False):
+            return
+        from wuxing.plan_memo import PlanMemo
+        from wuxing.task_identity import task_fingerprint
+
+        fp = task_fingerprint(task_text, mode=self._mode_id(conversation))
+        memo = PlanMemo(self.workdir)
+        goals = {f["fragment_id"]: str(f.get("text") or task_text)
+                 for f in frags}
+        for u in units or []:
+            if getattr(u, "domain_id", "") != "plan":
+                continue
+            if getattr(u, "status", "") != "ok":
+                continue
+            goal = goals.get(u.unit_id) or task_text
+            text = str(getattr(u, "reply", "") or "")
+            art = next((a.path for a in (getattr(u, "artifacts", None) or [])
+                        if getattr(a, "kind", "") == "plan"), "")
+            if not text and art:
+                try:
+                    text = (self.workdir / art).read_text(encoding="utf-8")
+                except OSError:
+                    continue
+            if not text:
+                continue
+            memo.store(fp, goal, plan_text=text, artifact=art,
+                       depth="shallow")
+
+    def _dag_ledger_path_for(self, task_text, conversation) -> pathlib.Path:
+        """Wave3：账本路径（run 作用域；无 run_id 时按 task fingerprint 分文件）。"""
+        from wuxing.task_identity import task_fingerprint
+        fp = task_fingerprint(task_text, self._mode_id(conversation))
+        if self.run_id:
+            return (self.state_root / ".wuxing" / "runs" / self.run_id
+                    / "dag_ledger.json")
+        return self.state_root / ".wuxing" / "dag_ledger" / f"{fp}.json"
+
+    def _log_dag_revision(self, revision: dict) -> None:
+        if self.trace is None:
+            return
+        self.trace.log("dag_revision", "", "",
+                       revision=revision.get("revision_id"),
+                       seq=revision.get("seq"),
+                       owner=revision.get("owner"),
+                       reason=revision.get("reason"),
+                       front=bool(revision.get("front")),
+                       tickets=",".join(revision.get("tickets") or ()),
+                       conflicts=len(revision.get("conflict_edges") or ()))
+
+    def _log_claim_mismatch(self, mismatches, path) -> None:
+        if self.trace is None:
+            return
+        details = ";".join(
+            f"{m.get('id')}:{m.get('reason')}->{m.get('actual') or '-'}"
+            for m in (mismatches or ()))
+        self.trace.log("dag_ledger_claim_mismatch", "", "",
+                       path=str(path or ""), details=details)
+
+    def _check_ticket_claims(self, ticket_ids, owner, path) -> None:
+        """账本 tickets 与 claim 表硬交叉校验；不一致 → trace + PermissionError。"""
+        from wuxing import tickets as _tickets
+        mismatches = _tickets.claim_mismatches(
+            self.workdir, ticket_ids, owner)
+        if not mismatches:
+            return
+        self._log_claim_mismatch(mismatches, path)
+        detail = "；".join(
+            f"{m['id']}={m['reason']}({m['actual'] or '-'})"
+            for m in mismatches)
+        raise PermissionError(f"票据认领交叉校验失败：{detail}")
+
+    def _record_dag_snapshot(self, frags, task_text: str = "") -> dict | None:
+        """2026-12-24：DAG 编排快照写入 T1 稳定前缀（append-only；同 DAG 去重）。
+
+        位置：冻结流按 seq 交错（稳定区尾部追加）。失败不阻断（trace 可见）。
+        """
+        t1 = getattr(self, "_transcript_t1", None)
+        if t1 is None or not getattr(self.cfg, "session_transcript_enabled",
+                                     False):
+            return None
+        try:
+            rows = [r for r in t1.rows() if r.get("kind") == "message"]
+            round_seq = 0
+            for r in rows:
+                m = r.get("message") or {}
+                kind = str((r.get("lineage") or {}).get("kind") or "")
+                if m.get("role") == "user" and kind in ("", "user_turn"):
+                    round_seq = int(r.get("seq") or 0)
+            round_id = f"r{round_seq}" if round_seq else "r0"
+            from datetime import datetime, timezone
+            settled = datetime.now(timezone.utc).strftime(
+                "%Y-%m-%dT%H:%M:%SZ")
+            task_id = str(getattr(getattr(self, "_transcript", None),
+                                  "task_id", "") or "")
+            res = t1.append_dag_snapshot(
+                frags=frags, round_id=round_id, settled_at=settled,
+                task_id=task_id)
+        except Exception as exc:
+            logger.debug("DAG 快照写入失败（不阻断）：%s", exc)
+            return None
+        if res is not None and self.trace is not None:
+            try:
+                self.trace.log("dag_snapshot", "", "",
+                               round_id=res.get("round_id"),
+                               seq=res.get("seq"),
+                               revision=res.get("revision"),
+                               dag_hash=res.get("dag_hash"),
+                               chars=res.get("chars"))
+            except Exception as exc:
+                logger.debug("dag_snapshot trace 失败（忽略）：%s", exc)
+        return res
+
+    def _init_dag_ledger(self, frags, task_text, conversation, *,
+                         ticket_ids=()):
+        """Wave3 Phase 2：初始/本次 run 的 revision 记账（默认 off，不阻断）。"""
+        if self.isolated or not bool(getattr(
+                self.cfg, "dag_ledger_enabled", False)):
+            self._dag_ledger = None
+            self._dag_ledger_path = None
+            return None
+        from wuxing import dag_ledger as _dl
+        from wuxing.task_identity import task_fingerprint
+        path = self._dag_ledger_path_for(task_text, conversation)
+        owner = self._claim_holder(conversation)
+        task_id = task_fingerprint(task_text, self._mode_id(conversation))
+        tickets = [str(t) for t in (ticket_ids or ()) if str(t)]
+        try:
+            ledger = _dl.load_ledger(path)
+            effective = list(tickets) if tickets else list(
+                ((_dl.current_revision(ledger) or {}).get("tickets")
+                 if ledger else ()) or ())
+            if owner:
+                self._check_ticket_claims(effective, owner, path)
+            if ledger is None:
+                ledger = _dl.initial_revision(
+                    frags, owner=owner, task_id=task_id, tickets=tickets)
+            else:
+                ledger = _dl.append_revision(
+                    ledger, frags, owner=owner or "cli", reason="run",
+                    task_id=task_id, tickets=tickets or None)
+            _dl.save_ledger(path, ledger)
+        except (ValueError, PermissionError, OSError) as exc:
+            self._dag_ledger = None
+            self._dag_ledger_path = path
+            if self.trace is not None:
+                self.trace.log("dag_ledger_error", "", "", path=str(path),
+                               error=f"{type(exc).__name__}: {exc}")
+            return None
+        self._dag_ledger = ledger
+        self._dag_ledger_path = path
+        self._log_dag_revision(_dl.current_revision(ledger) or {})
+        return ledger
+
+    def replan_dag(self, frags, *, reason: str = "replan", owner=None,
+                   tickets=None):
+        """Wave3 Phase 3：显式重规划（append-only；owner 必须匹配当前账本）。"""
+        if self.isolated or not bool(getattr(
+                self.cfg, "dag_ledger_enabled", False)):
+            raise RuntimeError("dag_ledger_enabled 未开启")
+        if not self._dag_ledger or not self._dag_ledger_path:
+            raise RuntimeError("当前任务没有 DAG 账本")
+        from wuxing import dag_ledger as _dl
+        by = str(owner or self._claim_holder(
+            getattr(self.orchestrator, "conversation", None)))
+        if by:
+            effective = (list(tickets) if tickets is not None else list(
+                (_dl.current_revision(self._dag_ledger) or {}).get("tickets")
+                or ()))
+            self._check_ticket_claims(effective, by, self._dag_ledger_path)
+        ledger = _dl.append_revision(
+            self._dag_ledger, frags, owner=by, reason=reason, tickets=tickets)
+        _dl.save_ledger(self._dag_ledger_path, ledger)
+        self._dag_ledger = ledger
+        self._log_dag_revision(_dl.current_revision(ledger) or {})
+        self._record_dag_snapshot(frags)
+        return ledger
+
+    def dag_ledger_view(self) -> dict:
+        """Wave3：当前 run 的账本只读视图（壳公开面；默认 off/无账本 → 空）。"""
+        enabled = bool(getattr(self.cfg, "dag_ledger_enabled", False))
+        out = {"enabled": enabled, "available": False, "path": "",
+               "task_id": "", "current": None, "revisions": [],
+               "error": ""}
+        if not enabled:
+            return out
+        from wuxing import dag_ledger as _dl
+        ledger = self._dag_ledger
+        path = self._dag_ledger_path
+        if path is not None:
+            out["path"] = str(path)
+        if ledger is None and path is not None:
+            try:
+                ledger = _dl.load_ledger(path)
+            except (ValueError, OSError) as exc:
+                out["error"] = f"{type(exc).__name__}: {exc}"
+                return out
+        if not ledger:
+            return out
+        view = _dl.ledger_view(ledger)
+        out.update({"available": bool(view["revisions"]),
+                    "task_id": view["task_id"],
+                    "current": view["current"],
+                    "revisions": view["revisions"]})
+        return out
+
+    @staticmethod
+    def dag_ledger_view_for_run(state_root, run_id) -> dict:
+        """按 run_id 读取历史账本（跨壳重启；只读；无引擎）。"""
+        out = {"enabled": False, "available": False, "path": "",
+               "task_id": "", "current": None, "revisions": [],
+               "error": ""}
+        rid = str(run_id or "")
+        if (not rid or rid in (".", "..") or "/" in rid or "\\" in rid):
+            return out
+        root = pathlib.Path(state_root).resolve()
+        path = root / ".wuxing" / "runs" / rid / "dag_ledger.json"
+        if not path.resolve().is_relative_to(root):
+            return out
+        out["path"] = str(path)
+        if not path.is_file():
+            return out
+        out["enabled"] = True
+        from wuxing import dag_ledger as _dl
+        try:
+            ledger = _dl.load_ledger(path)
+        except (ValueError, OSError) as exc:
+            out["error"] = f"{type(exc).__name__}: {exc}"
+            return out
+        if not ledger:
+            return out
+        view = _dl.ledger_view(ledger)
+        out.update({"available": bool(view["revisions"]),
+                    "task_id": view["task_id"],
+                    "current": view["current"],
+                    "revisions": view["revisions"]})
+        return out
+
+    def _workspace_hygiene_gate(self, task_text: str, *,
+                                block: bool = True):
+        """P2-D：开跑前工作区卫生扫描；block=True 且命中才阻断。"""
+        self._hygiene_report = None
+        if not bool(getattr(self.cfg, "workspace_hygiene_enabled", True)):
+            return None
+        from wuxing.workspace_hygiene import format_note, scan
+        try:
+            report = scan(self.workdir)
+        except Exception as exc:
+            logger.debug("工作区卫生扫描失败（不阻断）：%s", exc)
+            return None
+        self._hygiene_report = report
+        findings = report.get("findings") or []
+        if not findings:
+            return None
+        if self.trace is not None:
+            try:
+                self.trace.log("workspace_hygiene", "", "",
+                               findings=len(findings),
+                               kinds=sorted({f["kind"] for f in findings}),
+                               truncated=bool(report.get("truncated")))
+            except Exception as exc:
+                logger.debug("工作区卫生留痕失败（不阻断）：%s", exc)
+        if not block or not bool(getattr(
+                self.cfg, "workspace_hygiene_block", False)):
+            return None
+        return TaskResult(task_text=task_text, fragments=[], units=[],
+                          artifacts=[], status="failed",
+                          report=format_note(report))
+
     def _run_task_impl(self, task_text: str, on_event, conversation,
                        token: CancellationToken, references=None,
                        overrides=None) -> TaskResult:
+        # 2026-12-10：完成真实性门的目标产物扫描起点（run 开始时间）
+        self._task_started_at = time.time()
+        _hygiene_blocked = self._workspace_hygiene_gate(task_text)
+        if _hygiene_blocked is not None:
+            return _hygiene_blocked
+        # 2026-11-09 设计 v0.2：transcript-t2 状态源（旁路台账）+ A0 命中记录
+        self._plan_memo_hits = []
+        self._start_transcript(task_text, conversation)
+        # 2026-11-18：transcript-t1（主、模型可见）——会话级；本轮指令追加尾部
+        self._start_session_transcript(task_text, conversation)
         # 阶段 5（⑧）：参考文件块（早报——缺失/越界直接抛，不启动执行）
         ref_text = self._build_references(references)
         # B 模式：会话历史段（run_task 期间不变——轮内一致；append 在轮次完成后）
@@ -915,12 +1557,24 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
         # golden_ratio 形状化→分割，Task 12 接入，接口签名不变）
         if ticket_frags is not None:
             frags = ticket_frags
+            # P2-B：票据路径同样接目标终态验收；目标文本取票据标题/目标/验收
+            # （用户消息常是“交给执行”，不含可识别的目标产物类型）。
+            _ticket_goal_text = task_text + "\n" + "\n".join(
+                " ".join(str(x) for x in (
+                    t.get("title"), t.get("goal"),
+                    *list(t.get("acceptance") or ())))
+                for t in active_tickets)
+            frags = self._ensure_goal_verify(frags, _ticket_goal_text)
+            self._init_dag_ledger(
+                frags, task_text, conversation,
+                ticket_ids=[str(t.get("id")) for t in active_tickets])
+            self._record_dag_snapshot(frags, task_text)
             units = self.orchestrator.run(frags, task_text, on_event=on_event,
                                           cancel=token,
                                           references_text=ref_text,
                                           seed_done=_ticket_seeds or None)
             artifacts = result_artifacts(units)
-            status = self._task_status(units)
+            status = self._task_status(units, frags)
             metrics = self._collect_metrics(units, snap)
             report = self._build_report(units, artifacts, metrics)
             report += "\n\n" + _ticket_note
@@ -930,14 +1584,18 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
                 on_event(TaskCancelled())
             if on_event:
                 on_event(TaskDone(status=status))
+            self._close_task(task_text, units, artifacts, status)
             self._save_state(task_text, frags, units, artifacts, status)
+            _gv = self._goal_verified(units, frags, status)
             self._skill_evolution_hook(task_text, units, status,
-                                       metrics=metrics)
+                                       metrics=metrics, goal_verified=_gv)
             return TaskResult(task_text=task_text, fragments=frags,
                               units=units, artifacts=artifacts, status=status,
-                              report=report, metrics=metrics)
+                              report=report, metrics=metrics,
+                              goal_verified=_gv)
         try:
-            frags = self._build_fragments(_shape_input)
+            frags = self._build_fragments(_shape_input, conversation,
+                                          ledger_task=task_text)
         except Exception as e:
             # S6（真实测试 expert-2 暴露）：形状化校验失败兜底——叮嘱类文本
             # （非独立任务——DAG 不连通）不应任务全败；降级单碎片执行
@@ -947,15 +1605,24 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
             _shape_error = f"{type(e).__name__}: {e}"
             try:
                 self._ensure_plan(frags, task_text)
+                frags = self._ensure_goal_verify(frags, task_text)
             except Exception as exc:
                 logger.debug("plan 补链失败（兜底路径不阻断）：%s", exc)
+            self._init_dag_ledger(frags, task_text, conversation)
+            self._record_dag_snapshot(frags, task_text)
             # C5 修复（2026-09-11 审查）：删除死赋值（原第一份 report 立即被覆盖）
-            units = self.orchestrator.run(frags, task_text, on_event=on_event,
-                                          cancel=token, references_text=ref_text)
+            seed_plan, seed_units = self._apply_plan_memo(
+                frags, task_text, conversation, on_event=on_event)
+            units = self.orchestrator.run(
+                frags, task_text, on_event=on_event, cancel=token,
+                references_text=ref_text, seed_done=seed_plan or None)
+            if seed_units:
+                units = seed_units + units
             artifacts = result_artifacts(units)
-            status = self._task_status(units)
+            status = self._task_status(units, frags)
             metrics = self._collect_metrics(units, snap)
             report = self._build_report(units, artifacts, metrics)
+            report += self._plan_memo_note()
             report += f"\n\n[形状化兜底] 原形状化失败：{_shape_error}（已降级单碎片执行）"
             if getattr(self, "_shape_notice", ""):
                 report += "\n\n" + self._shape_notice
@@ -971,19 +1638,30 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
             if on_event:
                 from wuxing.events import TaskDone
                 on_event(TaskDone(status=status))
+            self._close_task(task_text, units, artifacts, status)
             self._save_state(task_text, frags, units, artifacts, status)
+            _gv = self._goal_verified(units, frags, status)
             self._skill_evolution_hook(task_text, units, status,
-                                       metrics=metrics)
+                                       metrics=metrics, goal_verified=_gv)
+            self._remember_plan(frags, task_text, conversation, units)
             return TaskResult(task_text=task_text, fragments=frags, units=units,
                               artifacts=artifacts, status=status, report=report,
-                              metrics=metrics)
-        units = self.orchestrator.run(frags, task_text, on_event=on_event,
-                                      cancel=token, references_text=ref_text)
+                              metrics=metrics, goal_verified=_gv)
+        self._init_dag_ledger(frags, task_text, conversation)
+        self._record_dag_snapshot(frags, task_text)
+        seed_plan, seed_units = self._apply_plan_memo(
+            frags, task_text, conversation, on_event=on_event)
+        units = self.orchestrator.run(
+            frags, task_text, on_event=on_event, cancel=token,
+            references_text=ref_text, seed_done=seed_plan or None)
+        if seed_units:
+            units = seed_units + units
         artifacts = result_artifacts(units)
         # L0-4（审查 B6）：任务状态聚合提取（run/resume/confirm 三处同源）
-        status = self._task_status(units)
+        status = self._task_status(units, frags)
         metrics = self._collect_metrics(units, snap)
         report = self._build_report(units, artifacts, metrics)
+        report += self._plan_memo_note()
         if getattr(self, "_shape_notice", ""):
             report += "\n\n" + self._shape_notice
         if getattr(self, "_shape_quality_note", ""):
@@ -998,12 +1676,16 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
         if on_event:
             from wuxing.events import TaskDone
             on_event(TaskDone(status=status))
+        self._close_task(task_text, units, artifacts, status)
         # P6：任务状态自动保存（断点恢复数据）
         self._save_state(task_text, frags, units, artifacts, status)
-        self._skill_evolution_hook(task_text, units, status, metrics=metrics)
+        _gv = self._goal_verified(units, frags, status)
+        self._skill_evolution_hook(task_text, units, status, metrics=metrics,
+                                   goal_verified=_gv)
+        self._remember_plan(frags, task_text, conversation, units)
         return TaskResult(task_text=task_text, fragments=frags, units=units,
                           artifacts=artifacts, status=status, report=report,
-                          metrics=metrics)
+                          metrics=metrics, goal_verified=_gv)
 
     def cancel_task(self) -> bool:
         """取消活动任务（壳 P1 对齐项②）——幂等；无活动任务返回 False。
@@ -1072,14 +1754,68 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
         return "【参考资料】\n" + "\n\n".join(parts)
 
     @staticmethod
-    def _task_status(units: list) -> str:
+    def _goal_verified(units, fragments, status) -> bool:
+        """P2-C：目标终态验收是否通过（学习循环闸的唯一判据）。
+
+        - 非 done → False；
+        - 无 goal 碎片（旧形状/门关闭）→ done 即 True（保持旧学习行为）；
+        - 有 goal 碎片 → 所有 goal 单元 ok 且无 verdict_fail。
+        """
+        if str(status) != "done":
+            return False
+        goal_ids = {str(f.get("fragment_id") or "")
+                    for f in (fragments or ()) if f.get("goal")}
+        if not goal_ids:
+            return True
+        latest = {str(u.unit_id): u for u in (units or ())}
+        goals = [latest.get(fid) for fid in goal_ids]
+        return all(u is not None and u.status == "ok"
+                   and not getattr(u, "verdict_fail", False) for u in goals)
+
+    def _begin_brain_gate(self):
+        """P2-C：开启/复用任务级成功闸，并注入当前 Runner 树。"""
+        gate = getattr(self, "_brain_gate", None)
+        if gate is None:
+            from wuxing.llm.brain import BrainGate
+            gate = BrainGate(self.brain_memory)
+            self._brain_gate = gate
+        obj = getattr(self, "orchestrator", None)
+        if obj is not None:
+            obj.brain_gate = gate
+            try:
+                obj.runner.brain_gate = gate
+            except AttributeError as exc:
+                logger.debug("单 Runner gate 注入跳过：%s", exc)
+        return gate
+
+    def _commit_brain_gate(self, result) -> None:
+        """P2-C：任务终态提交/丢弃 deferred 成功记录。"""
+        gate = getattr(self, "_brain_gate", None)
+        if gate is None:
+            return
+        try:
+            gate.commit(bool(getattr(result, "goal_verified", False)))
+        finally:
+            self._brain_gate = None
+            obj = getattr(self, "orchestrator", None)
+            if obj is not None:
+                obj.brain_gate = None
+                try:
+                    obj.runner.brain_gate = None
+                except AttributeError as exc:
+                    logger.debug("单 Runner gate 清除跳过：%s", exc)
+
+    @staticmethod
+    def _task_status(units: list, fragments: list | None = None) -> str:
         """任务状态聚合（L0-4 提取）——**验收语义为中心**（用户裁决 2026-09-07）：
 
         verify 域 = 验收权威：
-          - 有 verify 单元：全部通过（无 verdict_fail/无自身失败）→ done
-            （其他单元失败=降级——记录在报告，验收通过即交付完成）
-          - verify 不通过（结论不通过/自动兜底）→ failed（验收未过——明确失败）
+          - 有 verify 单元：**终态 verify**（不被任何后续碎片依赖）全部通过 → done
+            （早期中间 verify 的失败可被后续修复/终态验收取代；其他单元失败=降级）；
+          - 终态 verify 不通过/自身失败 → failed（验收未过——明确失败）；
+          - 无 fragments 信息/无终态 verify → 回落为全部 verify（兼容旧语义）；
           - 无 verify 单元（小任务无验证碎片）→ 保守回落：全 ok=done；有失败=partial
+
         pending（人工确认挂起）优先。
         """
         # 壳 P1 对齐项②：同 unit_id 多次结果（resume 重跑）取最新——
@@ -1096,11 +1832,80 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
             return "pending"
         verifies = [u for u in units if u.domain_id == "verify"]
         if verifies:
-            if any(getattr(u, "verdict_fail", False) for u in verifies):
-                return "failed"  # 验收不通过 = 未完成（明确失败）
-            if any(u.status != "ok" for u in verifies):
-                return "failed"  # verify 自身失败（无结论）——验收未完成
-            return "done"  # 验收通过 —— 单元失败可降级
+            frag_by_id = {str(f.get("fragment_id") or ""): f
+                          for f in (fragments or ())}
+            has_precheck_meta = any(
+                ("precheck" in f or "terminal" in f)
+                for f in frag_by_id.values())
+            if has_precheck_meta:
+                precheck_ids = {fid for fid, f in frag_by_id.items()
+                                if f.get("precheck")}
+                terminal_ids = {fid for fid, f in frag_by_id.items()
+                                if f.get("terminal")}
+                # 完成真实性门：引擎目标 verify 是唯一终态权威（规划里的
+                # terminal verify 降级为中间验收，不因其失败否决目标通过）。
+                goal_ids = {fid for fid, f in frag_by_id.items()
+                            if f.get("goal")}
+                if goal_ids:
+                    terminal_ids = goal_ids
+                authority = [u for u in verifies
+                             if str(u.unit_id) in terminal_ids]
+                if not authority and terminal_ids:
+                    return "failed"  # 终态 verify 未运行——验收未完成
+                if not authority:
+                    authority = [u for u in verifies
+                                 if str(u.unit_id) not in precheck_ids]
+                if authority:
+                    if any(getattr(u, "verdict_fail", False)
+                           for u in authority):
+                        return "failed"
+                    if any(u.status != "ok" for u in authority):
+                        return "failed"
+                    return "done"
+                # 只有 precheck（无 terminal）：gate 结果，不当终态
+                gates = [u for u in verifies
+                         if str(u.unit_id) in precheck_ids]
+                if any(getattr(u, "verdict_fail", False)
+                       or u.status != "ok" for u in gates):
+                    return "failed"
+
+                def _has_exec_ancestor(fid: str) -> bool:
+                    seen: set = set()
+                    stack = list((frag_by_id.get(fid) or {}).get("deps") or ())
+                    while stack:
+                        dep = str(stack.pop())
+                        if dep in seen:
+                            continue
+                        seen.add(dep)
+                        node = frag_by_id.get(dep) or {}
+                        if str(node.get("domain") or "") == "execute":
+                            return True
+                        stack.extend(node.get("deps") or ())
+                    return False
+
+                mixed = any(_has_exec_ancestor(str(u.unit_id))
+                            for u in gates)
+                if mixed:
+                    return "partial"  # 下游 execute 未被终态验收
+                execs = [u for u in units if u.domain_id == "execute"]
+                if any(u.status == "failed" for u in execs):
+                    return ("partial" if any(u.status == "ok" for u in execs)
+                            else "failed")
+                return "done"
+            # 兼容旧 fragments（无 precheck/terminal 元数据）
+            authority = verifies
+            if fragments:
+                depended = {str(dep) for f in fragments
+                            for dep in (f.get("deps") or [])}
+                terminal = [u for u in verifies
+                            if str(u.unit_id) not in depended]
+                if terminal:
+                    authority = terminal
+            if any(getattr(u, "verdict_fail", False) for u in authority):
+                return "failed"  # 终态验收不通过 = 未完成（明确失败）
+            if any(u.status != "ok" for u in authority):
+                return "failed"  # 终态 verify 自身失败（无结论）——验收未完成
+            return "done"  # 终态验收通过 —— 中间失败/其他单元失败可降级
         if any(u.status == "failed" for u in units):
             return "partial" if any(u.status == "ok" for u in units) else "failed"
         return "done"
@@ -1110,6 +1915,50 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
         save_state(TaskState(task_text=task_text, fragments=frags,
                              units=units, artifacts=artifacts, status=status),
                    self._state_path)
+        # 2026-12-11 T1：任务终态冻结当前轮（≥50k 只压缩当前轮；过去冻结块不变）
+        self._freeze_t1_round(status)
+
+    def _freeze_t1_round(self, status: str) -> dict | None:
+        """T1 逐轮冻结（任务终态）；pending/needs_design 不冻结。"""
+        t1 = getattr(self, "_transcript_t1", None)
+        if t1 is None or not getattr(self.cfg, "session_transcript_enabled", False):
+            return None
+        if str(status) not in ("done", "failed", "partial", "cancelled"):
+            return None
+        try:
+            threshold = int(getattr(
+                self.cfg, "t1_round_compress_threshold_tokens", 50000)
+                or 50000)
+            keep = int(getattr(self.cfg, "t1_compress_keep_tokens", 16384)
+                       or 16384)
+            task_id = str(getattr(getattr(self, "_transcript", None),
+                                  "task_id", "") or "")
+            res = t1.freeze_round(
+                task_id=task_id,
+                unit_header_policy=str(getattr(
+                    self.cfg, "t1_unit_header_policy", "non_ok")),
+                raw_labels=bool(getattr(self.cfg, "t1_raw_labels", True)),
+                threshold_tokens=threshold, keep_tokens=keep)
+        except Exception as exc:
+            logger.debug("T1 轮冻结失败（不阻断）：%s", exc)
+            return None
+        if res is not None and self.trace is not None:
+            try:
+                self.trace.log("t1_round_frozen", "", "",
+                               round_id=res.get("round_id"),
+                               seq=res.get("seq"),
+                               compressed=bool(res.get("compressed")),
+                               tokens_before=res.get("tokens_before"),
+                               tokens_after=res.get("tokens_after"))
+                if res.get("compressed"):
+                    self.trace.log("t1_round_compress", "", "",
+                                   round_id=res.get("round_id"),
+                                   tokens_before=res.get("tokens_before"),
+                                   tokens_after=res.get("tokens_after"),
+                                   threshold=threshold)
+            except Exception as exc:
+                logger.debug("T1 冻结 trace 失败（忽略）：%s", exc)
+        return res
 
     def resume_task(self, on_event=None) -> TaskResult:
         """公开入口：断点恢复 + 取消令牌作用域（壳 P1 对齐项②）。"""
@@ -1117,6 +1966,8 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
         on_event, captured = self._with_thought_capture(on_event)
         token = CancellationToken()
         self._cancel_token = token
+        self._begin_brain_gate()
+        res = None
         try:
             res = self._resume_task_impl(on_event, token)
             self._maybe_archive_reports(res)
@@ -1124,6 +1975,7 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
             self._maybe_close_browser_views(res)
             return res
         finally:
+            self._commit_brain_gate(res)
             if self._cancel_token is token:
                 self._cancel_token = None
 
@@ -1161,8 +2013,14 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
         确认单个单元时不得连带重跑其他未确认单元。
         """
         from wuxing.state import load_state
+        self._begin_brain_gate()
         snap = self._task_start_snapshot()
         state = load_state(self._state_path)
+        self._workspace_hygiene_gate(state.task_text, block=False)
+        # 2026-11-18：续跑也要把后续单元结果写入 T1（不追加用户轮次——不是新指令）
+        self._start_session_transcript(
+            state.task_text, getattr(self.orchestrator, "conversation", None),
+            append_user=False)
         # E2-5（A10）：needs_answer 挂起单元不得自动重跑（无答复 → 保持挂起；
         # 答复经 answer_unit 显式续跑）
         _answer_pending = {u.unit_id for u in state.units
@@ -1178,6 +2036,14 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
         capped = [f for f in _all_pending
                   if int(f.get("attempts") or 0) >= cap]
         pending = [f for f in _all_pending if f not in capped]
+        # 2026-11-20：恢复上下文——把上次失败分类/错误带入重试轮
+        from wuxing.failure_context import last_failures_by_unit
+        _last_failures = last_failures_by_unit(state.units)
+        if _last_failures:
+            pending = [
+                {**f, "_last_failure": _last_failures[f["fragment_id"]]}
+                if f["fragment_id"] in _last_failures else f
+                for f in pending]
         if capped:
             self._retry_cap_excluded = [f["fragment_id"] for f in capped]
             if self.trace is not None:
@@ -1248,7 +2114,7 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
                                                      position=_pos),
                 impact=self.orchestrator._confirm_impact(frag)))
         artifacts = result_artifacts(units_list)
-        status = self._task_status(units_list)
+        status = self._task_status(units_list, state.fragments)
         # C5 修复：metrics 只算一次（原 _collect_metrics 在 report 与 metrics 中重复调用）
         metrics = self._collect_metrics(units_list, snap)
         report = self._build_report(units_list, artifacts, metrics)
@@ -1259,13 +2125,20 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
         if status == "cancelled" and on_event:
             from wuxing.events import TaskCancelled
             on_event(TaskCancelled())
+        self._close_task(state.task_text, units_list, artifacts, status)
         self._save_state(state.task_text, state.fragments, units_list,
                          artifacts, status)
         # 审查 F1：断点续跑完成 → 票据状态必须收敛（回写 + 事件）
         self._writeback_and_emit(units_list, on_event)
+        _gv = self._goal_verified(units_list, state.fragments, status)
+        self._commit_brain_gate(TaskResult(
+            task_text=state.task_text, fragments=state.fragments,
+            units=units_list, artifacts=artifacts, status=status,
+            report=report, metrics=metrics, goal_verified=_gv))
         return TaskResult(task_text=state.task_text, fragments=state.fragments,
                           units=units_list, artifacts=artifacts, status=status,
-                          report=report, metrics=metrics)
+                          report=report, metrics=metrics,
+                          goal_verified=_gv)
 
     def confirm_unit(self, unit_id: str, approve: bool,
                      reason: str = "", on_event=None) -> TaskResult:
@@ -1276,6 +2149,7 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
         """
         on_event = self._wrap_events(on_event)
         from wuxing.state import TaskState, load_state, save_state
+        self._begin_brain_gate()
         snap = self._task_start_snapshot()
         state = load_state(self._state_path)
         frag = next((f for f in state.fragments
@@ -1301,6 +2175,11 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
                 "fragment_key": frag.get("text", state.task_text),
                 "deliverables": frag.get("deliverables") or [],
             }
+            from wuxing import completion
+            params["dependency_paths"] = "\n".join(
+                completion.dependency_paths(done, frag))
+            if frag.get("goal"):
+                params = completion.augment_params(params, frag, self.ws)
             # bypass_confirm：用户已单次放行——verify 域 always_confirm
             # 不得再次挂起（确认循环 deadlock）
             if on_event is not None:
@@ -1345,7 +2224,7 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
                                          kind=a.kind))
         units_list.append(res)
         artifacts = result_artifacts(units_list)
-        status = self._task_status(units_list)
+        status = self._task_status(units_list, state.fragments)
         save_state(TaskState(task_text=state.task_text,
                              fragments=state.fragments, units=units_list,
                              artifacts=artifacts, status=status),
@@ -1368,13 +2247,16 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
             return res
         # 审查 F1：无下游续跑 → 回写票据（挂起解除后状态收敛）
         self._writeback_and_emit(units_list, on_event)
+        self._freeze_t1_round(status)
         metrics = self._collect_metrics(units_list, snap)
+        _gv = self._goal_verified(units_list, state.fragments, status)
         result = TaskResult(task_text=state.task_text, fragments=state.fragments,
                             units=units_list, artifacts=artifacts,
                             status=status,
                             report=self._build_report(units_list, artifacts,
                                                       metrics),
-                            metrics=metrics)
+                            metrics=metrics, goal_verified=_gv)
+        self._commit_brain_gate(result)
         self._maybe_close_browser_views(result)
         return result
 
@@ -1388,6 +2270,30 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
             sorted(sess_dir.glob(f"*-{unit_id}.jsonl"))
         sp = next((c for c in reversed(cands) if c.exists()), None)
         return SessionLog(sp).last_messages() if sp is not None else []
+
+    def _resolve_skill_install(self, domain_id: str, pq: dict,
+                               answer_text: str, source_id: str,
+                               unit_id: str) -> None:
+        """P2-A A4：技能安装确认答复 → 工具批准/拒绝（fail-closed：仅认标签）。"""
+        meta = dict(pq.get("meta") or {})
+        from wuxing.confirm_copy import parse_skill_install_decision
+        approved = parse_skill_install_decision(answer_text)
+        tool = self.tools.get("install_skill") \
+            if hasattr(self.tools, "get") else None
+        out = {"resolved": False, "reason": "tool_missing"}
+        if tool is not None and hasattr(tool, "resolve"):
+            out = tool.resolve(str(meta.get("pending_id", "") or ""),
+                               approved)
+        if self.trace is not None:
+            try:
+                self.trace.log("skill_install_decided", unit_id, domain_id,
+                               name=str(meta.get("name", "")),
+                               approved=bool(approved),
+                               resolved=bool(out.get("resolved")),
+                               reason=str(out.get("reason", ""))[:120],
+                               source=source_id)
+            except Exception as exc:
+                logger.debug("skill_install_decided trace 失败（忽略）：%s", exc)
 
     def _resolve_browser_access(self, domain_id: str, pq: dict,
                                 answer_text: str, source_id: str,
@@ -1428,6 +2334,7 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
         """
         on_event = self._wrap_events(on_event)
         from wuxing.state import TaskState, load_state, save_state
+        self._begin_brain_gate()
         snap = self._task_start_snapshot()
         state = load_state(self._state_path)
         frag = next((f for f in state.fragments
@@ -1446,21 +2353,32 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
                                str(getattr(cur, "domain_id", frag["domain"])),
                                question_id=qid, reason="already_resolved")
             metrics = self._collect_metrics(state.units, snap)
+            _gv = self._goal_verified(state.units, state.fragments,
+                                      state.status)
             result = TaskResult(task_text=state.task_text,
                                 fragments=state.fragments, units=state.units,
                                 artifacts=state.artifacts, status=state.status,
                                 report=self._build_report(state.units,
                                                           state.artifacts,
                                                           metrics),
-                                metrics=metrics)
+                                metrics=metrics, goal_verified=_gv)
+            self._commit_brain_gate(result)
             self._maybe_close_browser_views(result)
             return result
         pq = dict(getattr(cur, "pending_question", None) or {})
         if qid != str(pq.get("question_id", "")):
             raise ValueError(
                 f"question_id 错配：期望 {pq.get('question_id', '')!r}，收到 {qid!r}")
+        _t1_enabled = bool(getattr(self.cfg, "session_transcript_enabled",
+                                  False))
+        if _t1_enabled and getattr(self, "_transcript_t1", None) is None:
+            self._start_session_transcript(
+                state.task_text,
+                getattr(self.orchestrator, "conversation", None),
+                append_user=False)
         history = self._load_unit_session(unit_id)
-        if not history:
+        if not history and not (getattr(self, "_transcript_t1", None)
+                                and _t1_enabled):
             raise ValueError(f"答复失败：单元 {unit_id} 无会话存档（不静默重跑）")
         # 答复注入（SEC1：信封 + 净化——与工具结果同路径；模型可见）
         from wuxing.runner_support import _prepare_tool_result
@@ -1472,10 +2390,28 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
         if str(pq.get("kind", "") or "") == "browser_access":
             self._resolve_browser_access(frag["domain"], pq, answer_text,
                                          source_id, unit_id)
+        # P2-A A4（2026-12-24）：技能安装确认——同样先落决议再注答复续跑
+        elif str(pq.get("kind", "") or "") == "skill_install":
+            self._resolve_skill_install(frag["domain"], pq, answer_text,
+                                        source_id, unit_id)
         wrapped, _findings = _prepare_tool_result(
             f"[answer] {qid} | 用户答复（{source_id}）：{answer_text}",
             sanitize=_sanitize)
-        history = list(history) + [{"role": "user", "content": wrapped}]
+        _t1 = getattr(self, "_transcript_t1", None)
+        _t1_on = bool(_t1 is not None and _t1_enabled)
+        if _t1_on:
+            try:
+                _t1.append_message(
+                    {"role": "user", "content": wrapped},
+                    lineage={"fragment_id": unit_id, "unit_id": unit_id,
+                             "attempt": 1, "kind": "user_turn"})
+                self.orchestrator.session_transcript = _t1
+                self.orchestrator.runner.session_transcript = _t1
+            except (OSError, ValueError) as exc:
+                logger.debug("answer 写入 T1 失败（回退存档）：%s", exc)
+                _t1_on = False
+        if not _t1_on:
+            history = list(history) + [{"role": "user", "content": wrapped}]
         # 参数完整重建（同 confirm 续跑——依赖注入一致，不丢上下文）
         done = {u.unit_id: u for u in state.units if u.status == "ok"}
         plan_text, result_text, paths_str = self.orchestrator._dep_context(
@@ -1490,6 +2426,11 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
             "fragment_key": frag.get("text", state.task_text),
             "deliverables": frag.get("deliverables") or [],
         }
+        from wuxing import completion
+        params["dependency_paths"] = "\n".join(
+            completion.dependency_paths(done, frag))
+        if frag.get("goal"):
+            params = completion.augment_params(params, frag, self.ws)
         # 审计对（answered）——与 question_asked 按 question_id 配对
         if self.trace is not None:
             self.trace.log("question_answered", unit_id, frag["domain"],
@@ -1501,12 +2442,13 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
             from wuxing.events import UnitStarted
             on_event(UnitStarted(unit_id=unit_id, domain_id=frag["domain"]))
         res = self.orchestrator.runner.run_unit(
-            unit_id, frag["domain"], params, resume_session=history,
+            unit_id, frag["domain"], params,
+            resume_session=(None if _t1_on else history),
             bypass_confirm=True)
         units_list = [u for u in state.units if u.unit_id != unit_id]
         units_list.append(res)
         artifacts = result_artifacts(units_list)
-        status = self._task_status(units_list)
+        status = self._task_status(units_list, state.fragments)
         save_state(TaskState(task_text=state.task_text,
                              fragments=state.fragments, units=units_list,
                              artifacts=artifacts, status=status),
@@ -1550,13 +2492,16 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
             self._maybe_close_browser_views(res)
             return res
         self._writeback_and_emit(units_list, on_event)
+        self._freeze_t1_round(status)
         metrics = self._collect_metrics(units_list, snap)
+        _gv = self._goal_verified(units_list, state.fragments, status)
         result = TaskResult(task_text=state.task_text,
                             fragments=state.fragments, units=units_list,
                             artifacts=artifacts, status=status,
                             report=self._build_report(units_list, artifacts,
                                                       metrics),
-                            metrics=metrics)
+                            metrics=metrics, goal_verified=_gv)
+        self._commit_brain_gate(result)
         self._maybe_archive_reports(result)
         self._maybe_close_browser_views(result)
         return result
@@ -1637,6 +2582,7 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
         """
         on_event = self._wrap_events(on_event)
         on_event, captured = self._with_thought_capture(on_event)
+        self._begin_brain_gate()
         from wuxing.state import load_state
         state = load_state(self._state_path)
         known = {u.unit_id for u in state.units}
@@ -1656,18 +2602,20 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
             # 全部跳过（幂等重入）——返回当前状态视图
             units, artifacts = state.units, state.artifacts
             metrics = self._collect_metrics(units, self._cache_snapshot())
+            _gv = self._goal_verified(units, state.fragments, state.status)
             result = TaskResult(task_text=state.task_text,
                                 fragments=state.fragments, units=units,
                                 artifacts=artifacts, status=state.status,
                                 report=self._build_report(units, artifacts,
                                                           metrics),
-                                metrics=metrics)
+                                metrics=metrics, goal_verified=_gv)
         else:
             if on_event is not None:
                 from wuxing.events import TaskDone
                 on_event(TaskDone(status=result.status))
         # 确认/续跑路径同样收口归档（真机缺口：续跑单元的 F-* 报告留根目录）；
         # pending 例外见 _maybe_archive_reports（真跑 T-5 误判根因）
+        self._commit_brain_gate(result)
         self._maybe_archive_reports(result)
         self._sync_conversation_terminal(result, captured)
         return result
@@ -1746,4 +2694,8 @@ class Engine(EngineSkillsMixin, EngineMetricsMixin, EngineShapeMixin, EngineSess
             tool_count=len(_tools._tools) if _tools is not None else 0)
         if note:
             report += "\n\n" + note
+        from wuxing.workspace_hygiene import format_note
+        _hyg = format_note(getattr(self, "_hygiene_report", None))
+        if _hyg:
+            report += "\n\n" + _hyg
         return report

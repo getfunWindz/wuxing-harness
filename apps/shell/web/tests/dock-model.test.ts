@@ -219,7 +219,7 @@ test("nextDockState：加载态机", () => {
 test("deriveThoughtRows：运行中 open / 终态折叠", () => {
   const thoughts = [{ unitId: "u1", round: 1, text: "思路" }];
   assert.deepEqual(deriveThoughtRows(thoughts, false), [
-    { unitId: "u1", round: 1, text: "思路", open: true },
+    { unitId: "u1", round: 1, text: "思路", open: true, seq: 0 },
   ]);
   assert.equal(deriveThoughtRows(thoughts, true)[0]?.open, false);
   assert.deepEqual(deriveThoughtRows([], true), []);

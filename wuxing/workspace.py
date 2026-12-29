@@ -136,6 +136,42 @@ class Workspace:
             return None  # 逃逸路径按不存在处理（不泄漏信息）
         return p.read_text(encoding="utf-8") if p.exists() else None
 
+    def exists(self, path: str) -> bool:
+        """二进制安全存在性（不读文本；越界按不存在处理）。"""
+        try:
+            return self._safe_path(path).exists()
+        except (ValueError, OSError):
+            # 越界/IO 失败按不存在处理（不泄漏信息，不做存在性断言）
+            return False
+
+    def size(self, path: str) -> int:
+        """二进制安全文件大小（不存在/越界 → 0）。"""
+        try:
+            target = self._safe_path(path)
+            return target.stat().st_size if target.exists() else 0
+        except (ValueError, OSError):
+            # 越界/IO 失败按 0 处理（调用方只做非空判定）
+            return 0
+
+    def record_external(self, path: str, kind: str = "",
+                        producer_unit: str = ""):
+        """登记非 write 工具产出的工作区文件（bash/run_tests/code_mode）。
+
+        不写文件内容；只追加 manifest（同路径幂等）。路径越界/文件不存在
+        → 返回 None（不登记不存在的东西）。
+        """
+        from wuxing.protocols import Artifact
+        try:
+            target = self._safe_path(path)
+        except ValueError:
+            # 越界路径不登记（与读写工具同一守卫）
+            return None
+        if not target.exists():
+            return None
+        artifact = Artifact(path=path, kind=kind, producer_unit=producer_unit)
+        self._append_manifest(artifact)
+        return artifact
+
     def manifest(self) -> list:
         """产物清单读取（A6：损坏容错——崩溃半写 → 空清单重建，不抛异常）。"""
         mp = self.manifest_root / MANIFEST_FILE

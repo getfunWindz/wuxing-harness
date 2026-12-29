@@ -279,8 +279,8 @@ def test_stream_unit_reasoning_delta_events():
     assert rc and rc[0].text == full, "收口整段 unit_reasoning 保持兼容"
 
 
-def test_stream_unit_reasoning_delta_capped():
-    """Task 2-1：单条思考累计 10k 封顶——超限丢弃后续 delta + 仅落一条「已截断」提示。"""
+def test_stream_unit_reasoning_delta_not_capped():
+    """2026-11-14 用户裁决：思维链全量保留（不做 10k 截断/丢失）。"""
 
     class FloodLlm(_ProbeLlm):
         def __init__(self):
@@ -310,12 +310,10 @@ def test_stream_unit_reasoning_delta_capped():
     assert res.status == "ok", res.error
     assert llm.streamed
     deltas = [e for e in events if type(e).__name__ == "UnitReasoningDelta"]
-    notices = [d for d in deltas if "已截断" in d.text]
-    assert notices, "超限必须落「已截断」提示（不静默丢数据）"
-    assert len(notices) == 1, "截断提示只落一条"
-    body = "".join(d.text for d in deltas if "已截断" not in d.text)
-    assert len(body) == 10000, "封顶后正文增量恰为 10k"
-    assert "z" not in body, "超限后的 delta 必须丢弃"
+    assert not any("已截断" in d.text for d in deltas), "不得再落截断提示"
+    body = "".join(d.text for d in deltas)
+    assert len(body) == 18000, "全量透传（6000×3）"
+    assert body.endswith("z" * 6000), "最后一段不得丢弃"
 
 
 def test_unit_reply_captured_from_final_assistant_text():
@@ -421,3 +419,72 @@ def test_tool_retrieval_traced_when_trimmed():
     assert "load_skill" in row["kept"], "引擎级工具必须强制保留（forced）"
     assert "write_artifact" in row["kept"], \
         "契约物证工具必须强制保留（alwaysLoad——否则域契约必失败）"
+
+
+def test_usage_updated_event_per_llm_call():
+    """2026-11-14：每次 LLM 调用发 usage 增量事件（壳顶栏实时指标）。"""
+
+    class UsageLlm(_ProbeLlm):
+        def __init__(self):
+            super().__init__()
+            self.usage_history = []
+
+        def chat(self, messages, tools=None):
+            out = super().chat(messages, tools)
+            self.usage_history.append(
+                {"input": 100, "output": 10, "cache_read": 60, "cache_write": 0})
+            return out
+
+    td = pathlib.Path(tempfile.mkdtemp())
+    cfg = EngineConfig(max_loop_rounds=6, max_unit_budget=4)
+    ws = Workspace(pathlib.Path(tempfile.mkdtemp()))
+    llm = UsageLlm()
+    r = Runner(cfg, DomainRegistry(cfg), ws, llm, load_tools(ws),
+               trace=TraceLogger(td / "trace.jsonl"))
+    events = []
+    r.emit_event = events.append
+    res = r.run_unit("U-1", "plan", {"goal": "plan:x"})
+    assert res.status == "ok", res.error
+    usage = [e for e in events if type(e).__name__ == "UsageUpdated"]
+    assert usage, "必须发 usage_updated（顶栏实时指标）"
+    assert usage[0].input == 100 and usage[0].output == 10
+    assert usage[0].cache_read == 60
+    assert usage[0].unit_id == "U-1" and usage[0].domain_id == "plan"
+
+
+def test_unit_summary_event_llm_and_mechanical_fallback():
+    """2026-11-14：阶段摘要——LLM 成功用模型摘要；失败回退机械首行。"""
+
+    class SumLlm(_ProbeLlm):
+        def __init__(self, boom=False):
+            super().__init__()
+            self.boom = boom
+            self._rc = "先分析需求\n再写产物"
+
+        def _take_reasoning(self):
+            r, self._rc = self._rc, ""
+            return r
+
+        def chat(self, messages, tools=None):
+            if messages and "概括" in str(messages[0].get("content", "")):
+                if self.boom:
+                    raise RuntimeError("no key")
+                return "梳理需求并落盘方案"
+            return super().chat(messages, tools)
+
+    for boom, expect_src, expect_text in (
+            (False, "llm", "梳理需求并落盘方案"),
+            (True, "mechanical", "先分析需求")):
+        td = pathlib.Path(tempfile.mkdtemp())
+        cfg = EngineConfig(max_loop_rounds=6, max_unit_budget=4)
+        ws = Workspace(pathlib.Path(tempfile.mkdtemp()))
+        r = Runner(cfg, DomainRegistry(cfg), ws, SumLlm(boom), load_tools(ws),
+                   trace=TraceLogger(td / "trace.jsonl"))
+        events = []
+        r.emit_event = events.append
+        res = r.run_unit("U-1", "plan", {"goal": "plan:x"})
+        assert res.status == "ok", res.error
+        summaries = [e for e in events if type(e).__name__ == "UnitSummary"]
+        assert summaries, "有 reasoning 的单元必须发 unit_summary"
+        assert summaries[0].source == expect_src
+        assert summaries[0].summary == expect_text

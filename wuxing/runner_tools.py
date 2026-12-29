@@ -100,6 +100,29 @@ class RunnerToolsMixin:
                           error="ask: waiting for user answer",
                           pending_question=pq)
 
+    def _track_external_outputs(self, since: float, unit_id: str) -> None:
+        """P1：登记 bash/run_tests/code_mode 在 since 之后产生的文件。
+
+        只登记新文件/改动文件（mtime 过滤），排除内部面与依赖目录；
+        单次上限 50，避免构建产物把 manifest 撑爆。
+        """
+        if not bool(getattr(self.cfg,
+                            "external_artifact_tracking_enabled", True)):
+            return
+        from wuxing.completion import scan_files
+
+        added = []
+        for row in scan_files(self.ws, since=since, limit=50):
+            path = row["path"]
+            if path not in self._deliverables:
+                self._deliverables.append(path)
+            if self.ws.record_external(path, producer_unit=unit_id) is not None:
+                added.append(path)
+        if added and self.trace is not None:
+            self.trace.log("external_artifacts", unit_id,
+                           getattr(self, "_current_domain_id", ""),
+                           count=len(added), paths=added[:20])
+
     def _note_evidence(self, name, args, status, content, unit_id: str = "",
                        via: str = "model") -> None:
         """O3：证据累计统一入口（模型直调 + Code Mode 脚本内调同源）。
@@ -188,6 +211,24 @@ class RunnerToolsMixin:
                                latency_ms=0, reason="not-in-whitelist",
                                **self._trace_fields())
             return lines
+        if name == "read_dependency":
+            from wuxing.completion import dependency_allowed
+            cur_params = getattr(self, "_cur_params", None) or {}
+            if not dependency_allowed(
+                    str(kwargs.get("path") or ""),
+                    cur_params.get("dependency_paths")):
+                path = str(kwargs.get("path") or "")
+                lines.append(f"[guard] read_dependency 只允许读取当前碎片依赖产物"
+                             f"：{path}")
+                if self.trace is not None:
+                    self.trace.log("tool_call", unit_id,
+                                   getattr(self, "_current_domain_id", ""),
+                                   round=self._rounds, name=name,
+                                   arg_hash=self._arg_hash(kwargs),
+                                   status="blocked", latency_ms=0,
+                                   reason="dependency-not-bound",
+                                   **self._trace_fields())
+                return lines
         # E2-5（A10）：ask_user 挂起语义——同批独占 + 每单元上限（前置拦截）
         if name == "ask_user":
             from wuxing.tools.ask_tool import MAX_ASKS_PER_UNIT
@@ -226,6 +267,16 @@ class RunnerToolsMixin:
                            arg_hash=self._arg_hash(kwargs), status=res.status,
                            latency_ms=latency_ms, **route, **_block_reason,
                            **self._trace_fields())
+        if res.status == "ok" and name in ("bash", "run_tests", "code_mode"):
+            # P1：真实产物对账——脚本/命令写出的文件也纳入交付物
+            self._track_external_outputs(t0, unit_id)
+        if self.transcript is not None:
+            self.transcript.tool_result(
+                unit_id=unit_id, round=self._rounds,
+                call_id=(f"{unit_id}:{self._rounds}:{name}:"
+                         f"{self._arg_hash(kwargs)[:8]}"),
+                tool=name, status=res.status, content=str(res.content or ""),
+                error=str(res.error or ""), latency_ms=latency_ms)
         if res.status == "error":
             lines.append(f"[tool:error] {name}: {res.error}")
             # L2-4（FC 层3）：失败归因 → 指令级修正提示回填（模型可见——非文案空转）

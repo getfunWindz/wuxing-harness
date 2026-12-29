@@ -16,7 +16,8 @@ WUXING 是一个面向通用任务的编程 harness：它把任务文本形状�
 - **DAG 编排**：碎片依赖图、无依赖并行（默认上限 8，硬上限 10）、共享上下文、路径锁。
 - **人机确认**：确认门（四要素文案）、提问工具、浏览器回环访问确认；默认不自动确认。
 - **证据优先验收**：`run_tests`、验收 rubric、verify 通过才判 done；失败分类（provider / budget / stalled）贯穿卡片、事件、报告。
-- **会话与上下文**：会话/分支、碎片会话延续（FSC）、上下文窗口预算、自动裁剪/压缩、缓存命中观测（CH 口径）。
+- **会话与上下文**：会话/分支、碎片会话延续（FSC）、上下文窗口预算、自动裁剪/压缩、缓存命中观测（CH 口径）；**T1 逐轮冻结 + 两级压缩**（当前轮 ≥50k token 局部压缩；总上下文 ≥70% 窗口触发 T2 全局折叠；DAG 快照 pinned 追加）；每次调用产出上下文清单（看到 / 省略 / 取回）。
+- **Rust 执行层迁移（进行中，默认后端仍为 Python）**：`crates/` workspace 含契约类型（`wuxing-contracts`）、工具 / 沙箱 / `web_fetch` / MCP（`wuxing-tools`）、WASM 扩展宿主与 SDK（`wuxing-ext` / `wuxing-ext-sdk`）、LLM provider 协议层 + 路由 + WinHTTP 传输（`wuxing-llm`）、Runner 单元循环 + T1 transcript / 压缩 / 清单 / 状态持久化（`wuxing-runner`）；`execution_backend` 默认 `python`（迁移完成前不切默认）。
 - **技能与扩展**：SKILL.md 渐进披露、curator 生命周期、自沉淀查重、MCP 工具、事件钩子、preset 组合。
 - **多模型**：OpenAI 兼容 / Anthropic / Responses / DeepSeek 等 provider；域级模型路由；密钥只写不读。
 - **多端**：Web 壳 + Electron；Android / HarmonyOS / iOS 薄壳承载同一套 Web UI。
@@ -24,7 +25,7 @@ WUXING 是一个面向通用任务的编程 harness：它把任务文本形状�
 
 ## 快速开始
 
-前置：Python 3.10+；Node.js 24（仅壳前端开发/构建需要）。
+前置：Python 3.10+；Node.js 24（仅壳前端开发/构建需要）；Rust stable（仅 `crates/` 执行层单测/差分需要，运行 Python 引擎不需要）。
 
 ```bash
 pip install -e .
@@ -97,6 +98,8 @@ MCP 统一便携根 `.agents/mcp.json`：用户 `~/.agents/mcp.json` 始终加�
 - 黄金期 / 管理期：窗口占用 20% / 50% 两个提示节点。
 - 缓存键：ReplyCache = `{domain_id}|{prompt}`；ShapeCache = 规范化 task_text。改键会坏命中统计。
 - FSC：碎片会话延续，按工作流归并；字符预算与保留轮数可配。
+- T1 逐轮冻结：过去轮次 T1 冻结为固定前缀（稳定前缀字节不乱）；DAG 编排快照 pinned 追加在稳定区尾部；当前轮 ≥50k token 只压缩当前轮；单次调用总上下文 ≥模型窗口 70% 触发 T2 全局折叠。
+- 上下文清单：每次调用生成 `[上下文清单]`（看到 / 省略 / 取回）并随 `ContextManifestReady` 事件下发。
 - 会话模式：`minimal-pure`（极简·纯净）/ `minimal-standard`（极简·标准）/ 循迹（theroad）；循迹用 `WUXING.md` 地图 + 票据。
 - 分支：对话可 fork（redo / continue），血缘可见；上下文投影编辑 restore = 回到原文，append-only。
 
@@ -148,6 +151,10 @@ MCP 统一便携根 `.agents/mcp.json`：用户 `~/.agents/mcp.json` 始终加�
 | `eval/` | 评测任务集与历史评测数据 |
 | `scripts/` | 构建、门禁、协议生成、仓库卫生检查 |
 | `workflow/` | 工作流规则单一来源（`rules.yaml`）与生成索引（`RULES.md`） |
+| `crates/` | Rust 执行层 workspace（`wuxing-contracts` / `wuxing-tools` / `wuxing-ext` / `wuxing-ext-sdk` / `wuxing-llm` / `wuxing-runner`；`execution_backend` 默认仍为 Python） |
+| `assets/` | 品牌图标与 Logo 资源 |
+| `site/` | 项目门面静态站（个人非经营性展示页） |
+| `public/` | 公开树覆盖源（README / AGENTS / LICENSE / REMOTE_ACCESS） |
 | `.github/` | CI 与 iOS 无签名构建工作流 |
 
 ## 常用命令
@@ -159,6 +166,12 @@ python -m scripts.ci_check               # 本地 CI 门禁（pytest×2 + ruff +
 ruff check wuxing golden_ratio scripts e2e --ignore BLE001,S110,B017
 python -m scripts.repo_hygiene           # 推送前卫生检查
 python -m scripts.gen_protocol_ts --check
+
+# Rust 执行层（crates/ workspace；Windows 非 ASCII 路径请设 ASCII CARGO_TARGET_DIR）
+cargo test --offline --manifest-path crates/Cargo.toml
+python -m scripts.tools_parity     # 工具差分（Python ↔ Rust）
+python -m scripts.llm_parity       # LLM 协议层差分（159 调用）
+python -m scripts.runner_parity    # Runner 回放对照（ADR §6 全字段）
 
 cd apps/shell
 npm ci

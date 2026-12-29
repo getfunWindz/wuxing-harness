@@ -51,4 +51,4 @@ pip uninstall wuxing-demo-extension
   `~/.wuxing/extensions/`、`<工作区>/.wuxing/extensions/`。
 
 > ⚠️ 安全边界：扩展 = **进程内完全信任代码**（与 pi/DSH 插件同语义）——只安装可信来源；
-> 分发审查指引（校验清单）见仓库文档 `docs/WUXING_扩展机制二期_E2_设计_2026-09-26.md` 与评估报告供应链章节。
+> 分发审查指引（校验清单）见仓库文档 `docs/archive/designs/WUXING_扩展机制二期_E2_设计_2026-09-26.md` 与评估报告供应链章节。

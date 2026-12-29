@@ -50,6 +50,12 @@ class UnitReasoning:
         self.round, self.text = round, text
 
 
+class UnitSummary:
+    def __init__(self, unit_id, domain_id, summary, source="llm"):
+        self.unit_id, self.domain_id = unit_id, domain_id
+        self.summary, self.source = summary, source
+
+
 class ArtifactWritten:
     def __init__(self, unit_id, path, kind=""):
         self.unit_id, self.path, self.kind = unit_id, path, kind
@@ -82,6 +88,26 @@ class FscAudit:
 class FscSwitch:
     def __init__(self, unit_id, domain_id, ratio=0.0):
         self.unit_id, self.domain_id, self.ratio = unit_id, domain_id, ratio
+
+
+class PlanReused:
+    """4B-4：计划复用事件夹具（类名需与真实事件一致）。"""
+    def __init__(self, unit_id, domain_id="plan", artifact="", goal=""):
+        self.unit_id, self.domain_id = unit_id, domain_id
+        self.artifact, self.goal = artifact, goal
+
+
+class ContextManifestReady:
+    """4B-4：上下文清单事件夹具（类名需与真实事件一致）。"""
+    def __init__(self, unit_id, domain_id, profile="", prefix_fp="",
+                 total_tokens=0, omitted=None, retrieval=None,
+                 layer_sizes=None):
+        self.unit_id, self.domain_id = unit_id, domain_id
+        self.profile, self.prefix_fp = profile, prefix_fp
+        self.total_tokens = total_tokens
+        self.omitted = list(omitted or [])
+        self.retrieval = list(retrieval or [])
+        self.layer_sizes = dict(layer_sizes or {})
 
 
 class NeedsDesign:
@@ -198,6 +224,7 @@ class FakeEngine:
         self.fail_confirm = False          # M3：确认失败场景（一次性）
         self.pending_units: set[str] = set()
         self.cancelled = False             # M7：停止任务夹具标志
+        self._dag_ledger: dict | None = None   # Wave3：账本 UI 夹具
 
     # E2-UI：扩展命令（服务端机制校验/转换与真实引擎同口径）
     def list_commands(self):
@@ -289,8 +316,53 @@ class FakeEngine:
             return context_preview.preview_unit(adapter, str(unit_id))
         return context_preview.preview_conversation(adapter, conversation_path)
 
+    def _init_demo_ledger(self) -> None:
+        """Wave3 E2E：账本 UI 夹具（仅「账本演示」任务可见）。"""
+        cur = {"revision_id": "rev-1", "seq": 1, "task_id": "fp-demo",
+               "owner": "cli", "reason": "initial", "supersedes": None,
+               "front": True, "created_at": 0.0, "tickets": ["T-1"],
+               "handoff_from": "",
+               "fragments": [{"fragment_id": "F-1", "domain": "execute",
+                              "deps": [], "deliverables": ["demo.md"],
+                              "text": "写 demo"}],
+               "conflict_edges": [], "write_sets": {}}
+        self._dag_ledger = {
+            "enabled": True, "available": True,
+            "path": str(self.workdir / ".wuxing" / "dag_ledger" / "demo.json"),
+            "task_id": "fp-demo", "current": cur, "revisions": [cur],
+            "error": "",
+        }
+
+    def dag_ledger_view(self):
+        if self._dag_ledger is None:
+            return {"enabled": False, "available": False, "path": "",
+                    "task_id": "", "current": None, "revisions": [],
+                    "error": ""}
+        return json.loads(json.dumps(self._dag_ledger))
+
+    def replan_dag(self, frags, *, reason="replan", owner=None, tickets=None):
+        if self._dag_ledger is None:
+            raise RuntimeError("dag_ledger_enabled 未开启")
+        current = self._dag_ledger["current"]
+        if owner and owner != current.get("owner"):
+            raise PermissionError(f"replan owner 不匹配：{owner!r}")
+        seq = len(self._dag_ledger["revisions"]) + 1
+        rev = {"revision_id": f"rev-{seq}", "seq": seq,
+               "task_id": self._dag_ledger["task_id"],
+               "owner": current.get("owner") or "cli",
+               "reason": reason, "supersedes": current["revision_id"],
+               "front": False, "created_at": 0.0,
+               "tickets": list(current.get("tickets") or ()),
+               "handoff_from": "", "fragments": list(frags),
+               "conflict_edges": [], "write_sets": {}}
+        self._dag_ledger["revisions"].append(rev)
+        self._dag_ledger["current"] = rev
+        return self._dag_ledger
+
     def run_task(self, text, on_event=None, references=None, conversation=None,
                  overrides=None):
+        if "账本演示" in str(text):
+            self._init_demo_ledger()
         self._log_references(references)
         # G8-M3 E2E：慢任务（并行准入 / 同会话 409 的确定时间窗）
         if "慢任务" in str(text):
@@ -541,7 +613,7 @@ class FakeEngine:
             return _Result(status="partial", report="[失败分类演示] 完成")
         if "引擎失败" in text:
             raise RuntimeError("模拟引擎失败")
-        if "思考演示" in text:
+        if "思考演示" in text and "长思考演示" not in text:
             # 修复②（F2）夹具：思维链运行展开/完成折叠观测窗口（≈2.5s）
             if on_event:
                 on_event(UnitStarted("T-1", "execute"))
@@ -608,6 +680,19 @@ class FakeEngine:
                             "summary": "核验产物"}))
                 on_event(TaskDone("pending"))
             return _Result(status="pending", report="等待确认")
+        if "长思考演示" in text:
+            # 2026-12-08：思考链滚动/折叠空间 E2E 夹具
+            if on_event:
+                on_event(UnitStarted("L-1", "execute"))
+                long_text = "\n".join(
+                    f"第 {i} 步：检查输入与上下文，记录假设 {i}，"
+                    f"验证边界与回退路径。" for i in range(1, 121))
+                on_event(UnitReasoning("L-1", "execute", round=1,
+                                       text=long_text))
+                on_event(UnitDone("L-1", "execute", "ok"))
+                on_event(TaskDone("done"))
+            return _Result(status="done", report="长思考演示完成")
+
         if "确认文案演示" in text:
             # 重大优化清单 #2：四要素渲染 E2E 夹具（V-1 带 view / V-2 旧载荷回退）
             from wuxing import confirm_copy
@@ -667,6 +752,16 @@ class FakeEngine:
                                    "危险命令：递归删除目录"))
             on_event(FscAudit("F-1", "execute", 0.63))
             on_event(FscSwitch("F-1", "execute", 0.81))
+            on_event(PlanReused("P-1", "plan", "plan.demo.md", "复用演示计划"))
+            on_event(ContextManifestReady(
+                "F-1", "execute", profile="execute",
+                prefix_fp="fp-demo-1234", total_tokens=4321,
+                omitted=["history"],
+                retrieval=["transcript_read", "transcript_search"],
+                layer_sizes={"system": 2000, "capability": 1200,
+                             "task": 200, "unit": 900, "tail": 21}))
+            on_event(UnitSummary("F-1", "execute",
+                                 "查看仓库结构并生成统计脚本", "llm"))
             on_event(UnitDone("F-1", "execute", "ok"))
             on_event(TaskDone("done"))
         return _Result()
@@ -1003,6 +1098,10 @@ def main():
     cc.user_config_path = lambda: sandbox / "config.jsonc"
     cl._global_config_dir = lambda: sandbox
     creds.credentials_path = lambda: sandbox / "credentials.json"
+    # 2026-12-07 诊断：交互偏好也必须沙盒化——否则 E2E 会写真实 ~/.wuxing/
+    # （details_default_open=true 曾导致 confirm 卡 toggle→保存→重渲染死循环）
+    import wuxing.interaction_prefs as interaction_mod
+    interaction_mod.user_store_path = lambda: sandbox / "interaction.json"
     (sandbox / "config.jsonc").write_text(json.dumps({
         "providers": {
             "demo-provider": {"type": "deepseek", "display_name": "演示供应商",

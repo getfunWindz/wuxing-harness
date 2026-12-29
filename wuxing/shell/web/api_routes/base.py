@@ -2,7 +2,12 @@
 import pathlib
 from dataclasses import dataclass
 
-from wuxing.shell.web.manager import BusyError, ManagerError, NotFoundError
+from wuxing.shell.web.manager import (
+    BusyError,
+    ForbiddenError,
+    ManagerError,
+    NotFoundError,
+)
 from wuxing.shell.web.server import error_response
 
 
@@ -28,6 +33,8 @@ def _guard(fn):
             return error_response(404, "not_found", str(exc))
         except BusyError as exc:
             return error_response(409, "busy", str(exc))
+        except ForbiddenError as exc:
+            return error_response(403, "forbidden", str(exc))
         except ValueError as exc:
             return error_response(422, "invalid", str(exc))
         except ManagerError as exc:

@@ -4,6 +4,7 @@ import type {
   ContextPreviewDto,
   ContextPreviewListDto,
   ContextSegmentDto,
+  DagRevisionDto,
   McpStatusDto,
   SearchResultDto,
   NotificationDto,
@@ -36,11 +37,6 @@ export function shouldSubmit(input: {
 /** 单元集合 → 确认项对（批量批准/驳回用；批准无需理由）。 */
 export function buildConfirmItems(unitIds: readonly string[], approve: boolean): ConfirmItem[] {
   return unitIds.map((unitId) => [unitId, approve] as const);
-}
-
-/** 驳回理由必填（旧壳口径）——trim 后为空即缺失。 */
-export function rejectReasonMissing(reason: string): boolean {
-  return reason.trim() === "";
 }
 
 export interface WorkspaceChip {
@@ -220,6 +216,8 @@ export interface ChatMessage {
   readonly round: number;
   /** 轮次行时间戳（epoch 秒；role/content 旧行可能缺省）——气泡时间锚点 */
   readonly ts?: number;
+  /** 2026-11-14：历史轮思维链（会话行 thoughts 落盘——折叠卡回看） */
+  readonly thoughts?: readonly { unitId: string; round: number; text: string }[];
 }
 
 /** 会话行 → 聊天消息（兼容三种形状：round 轮次 / role-content / messages[]；破损行跳过）。 */
@@ -237,9 +235,19 @@ export function deriveChatMessages(rows: readonly Record<string, unknown>[]): Ch
       const reply = typeof row.reply === "string" && row.reply.trim() !== ""
         ? row.reply
         : summary;
-      if (reply !== "" || arts.length > 0) {
+      const thoughts = Array.isArray(row.thoughts)
+        ? (row.thoughts as readonly Record<string, unknown>[])
+          .map((t) => ({
+            unitId: String(t.unit_id ?? ""),
+            round: typeof t.round === "number" ? t.round : round,
+            text: String(t.text ?? ""),
+          }))
+          .filter((t) => t.text !== "")
+        : [];
+      if (reply !== "" || arts.length > 0 || thoughts.length > 0) {
         out.push({ kind: "assistant", text: reply, artifacts: arts, round,
-                   ...(ts !== undefined ? { ts } : {}) });
+                   ...(ts !== undefined ? { ts } : {}),
+                   ...(thoughts.length > 0 ? { thoughts } : {}) });
       }
       continue;
     }
@@ -351,14 +359,19 @@ export function deriveTopbarAttrs(
   contextBand: string | null = null,
 ): TopbarAttr[] {
   const m = asObj(metrics ?? {});
-  const u = asObj(m.usage);
+  // 2026-11-14：运行中优先实时 usage（终态后回到最终 metrics）
+  const live = state.liveUsage;
+  const useLive = live !== null && state.status !== "idle" && state.result === null;
+  const u = useLive ? { input: live.input, output: live.output } : asObj(m.usage);
   const reply = asObj(asObj(m.cache).reply);
   const reqs = asZero(reply.hits) + asZero(reply.misses);
   const num = (v: unknown): string => (asNum(v) === null ? "—" : String(v));
   const pct = (v: number | null): string => (v === null ? "—" : `${(v * 100).toFixed(0)}%`);
   const runningWs = workspaces.filter((ws) => ws.status === "running").length;
   // CH 口径（用户裁决 2026-10-02）：缓存命中率 = 最近一次请求命中率（无数据不拿累计冒充）
-  const latestUsage = asObj(m.usage_latest);
+  const latestUsage = useLive
+    ? { input: live.latestInput, cache_read: live.latestCacheRead }
+    : asObj(m.usage_latest);
   const chRatio = asZero(latestUsage.input) > 0
     ? asZero(latestUsage.cache_read) / asZero(latestUsage.input) : null;
   const fsc = m.fsc === null || m.fsc === undefined ? null : asObj(m.fsc);
@@ -372,7 +385,7 @@ export function deriveTopbarAttrs(
       case "reqHit": return reqs > 0 ? pct(asZero(reply.hits) / reqs) : "—";
       case "tokensIn": return num(u.input);
       case "tokensOut": return num(u.output);
-      case "calls": return num(m.llm_calls);
+      case "calls": return useLive ? String(live.calls) : num(m.llm_calls);
       case "fsc": return fsc === null ? "—" : num(fsc.reused);
     }
   };
@@ -1054,6 +1067,7 @@ export interface ThoughtView {
   readonly round: number;
   readonly text: string;
   readonly open: boolean;
+  readonly seq: number;
 }
 
 /** 思维链块（P2-M6）：终态自动折叠（R4-3——保留可展开）。 */
@@ -1066,6 +1080,7 @@ export function deriveThoughtRows(
     round: thought.round,
     text: thought.text,
     open: !terminal,
+    seq: thought.seq ?? 0,
   }));
 }
 
@@ -1296,6 +1311,22 @@ export function deriveThinkingSummary(
   }
   const head = lines(first.text);
   return head.length > 0 ? (head[0] ?? null) : null;
+}
+
+/** 阶段卡摘要（2026-11-14）：模型摘要优先；否则机械首行（去 Markdown 强调）。 */
+export function deriveStageSummary(
+  thoughts: readonly ThoughtRow[],
+  provided = "",
+): string {
+  const clean = provided.trim();
+  if (clean !== "") return clean;
+  for (const thought of thoughts) {
+    for (const raw of thought.text.split(/\n/)) {
+      const line = raw.replace(/\*\*/g, "").trim();
+      if (line !== "") return line.slice(0, 48);
+    }
+  }
+  return t("stream.thinking");
 }
 
 export interface SessionRoundLike {
@@ -1759,4 +1790,63 @@ export function defaultDockCollapsed(persisted: string | null,
                                      narrow: boolean): boolean {
   if (persisted !== null) return persisted === "1";
   return narrow;
+}
+
+/* ============ Wave3（2026-12-07）：DAG 账本视图派生 ============ */
+
+export interface DagRevisionRow {
+  readonly seq: number;
+  readonly owner: string;
+  readonly front: boolean;
+  readonly tickets: string;
+  readonly reason: string;
+  readonly conflicts: number;
+}
+
+export function deriveDagRevisionRows(
+  data: { readonly revisions?: readonly DagRevisionDto[] } | null,
+): DagRevisionRow[] {
+  return (data?.revisions ?? []).map((rev) => ({
+    seq: Number(rev.seq ?? 0),
+    owner: String(rev.owner ?? ""),
+    front: rev.front === true,
+    tickets: Array.isArray(rev.tickets) ? rev.tickets.join(", ") : "",
+    reason: String(rev.reason ?? ""),
+    conflicts: Array.isArray(rev.conflict_edges) ? rev.conflict_edges.length : 0,
+  }));
+}
+
+export function parseDagFragments(text: string): {
+  readonly ok: boolean;
+  readonly fragments?: unknown[];
+  readonly error?: string;
+} {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+  if (!Array.isArray(value)) return { ok: false, error: "片段必须是数组" };
+  if (value.length === 0) return { ok: false, error: "片段不能为空" };
+  for (const item of value) {
+    if (item === null || typeof item !== "object" || Array.isArray(item)) {
+      return { ok: false, error: "每个片段必须是对象" };
+    }
+    if (typeof (item as { fragment_id?: unknown }).fragment_id !== "string") {
+      return { ok: false, error: "每个片段必须带 fragment_id" };
+    }
+  }
+  return { ok: true, fragments: value };
+}
+
+
+/* ============ 交互偏好同值守卫（2026-12-07 诊断） ============ */
+
+/** 偏好值是否变化：同值不触发保存/重渲染（防 details toggle → prefs → render 循环）。 */
+export function prefValueChanged(current: unknown, next: unknown): boolean {
+  return current !== next;
 }

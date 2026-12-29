@@ -95,7 +95,8 @@ def _unanchored_verify_ids(items: list) -> list:
     by_id = {str(f.get("fragment_id") or ""): f for f in items}
     out: list = []
     for f in items:
-        if str(f.get("domain") or "") != "verify" or f.get("_forced"):
+        if (str(f.get("domain") or "") != "verify" or f.get("_forced")
+                or f.get("precheck")):
             continue
         fid = str(f.get("fragment_id") or "")
         ancestors = _dep_closure(items, fid) - {fid}
@@ -105,6 +106,29 @@ def _unanchored_verify_ids(items: list) -> list:
         if not has_exec:
             out.append(fid)
     return out
+
+
+def mark_precheck(items: list) -> list:
+    """C1：由 DAG 边推导 verify 的 precheck/terminal（mark 后供调度/状态读取）。"""
+    by_id = {str(f.get("fragment_id") or ""): f for f in items}
+    for f in items:
+        f.pop("precheck", None)
+        f.pop("terminal", None)
+        f.pop("gate_ids", None)
+        if str(f.get("domain") or "") != "verify":
+            continue
+        fid = str(f.get("fragment_id") or "")
+        gates = [str(u.get("fragment_id") or "") for u in items
+                 if str(u.get("domain") or "") == "execute"
+                 and fid in (u.get("deps") or ())]
+        ancestors = _dep_closure(items, fid) - {fid}
+        has_exec = any(
+            str((by_id.get(x) or {}).get("domain") or "") == "execute"
+            for x in ancestors)
+        f["precheck"] = bool(gates)
+        f["gate_ids"] = gates
+        f["terminal"] = bool(not gates and has_exec)
+    return items
 
 
 def lint_fragments(frags: list) -> dict:
@@ -166,6 +190,12 @@ def apply_shape_lint(frags: list) -> tuple:
     # ③ verify 锚定（E0-2/A1）：无执行上游的 verify → 追加全部 execute 依赖
     #    （防决策型 verify 在产出前执行 → verdict_fail 前置否决任务）；
     #    环安全：execute 若（传递）依赖该 verify 则排除（防成环）。
+    mark_precheck(items)
+    _precheck_ids = [str(f.get("fragment_id") or "") for f in items
+                     if f.get("precheck")]
+    if _precheck_ids:
+        note_parts.append("verify 锚定跳过：" + "、".join(_precheck_ids)
+                          + "（前置检查 precheck——不追加 execute 依赖）")
     unanchored = _unanchored_verify_ids(items)
     anchored: dict = {}
     skipped: list = []
@@ -193,6 +223,8 @@ def apply_shape_lint(frags: list) -> tuple:
         if skipped:
             note_parts.append("verify 锚定跳过：" + "、".join(skipped)
                               + "（执行均依赖它——防环）")
+
+    mark_precheck(items)  # 锚定后刷新 terminal（新增 execute 依赖的 verify）
 
     # ④ 交付物重叠（E3-1/R1）：声明重叠 → 串行依赖边（链式——防并行并写覆盖；
     #    环安全：反向依赖已在则跳过并注记）；重路由后重算（域已定）

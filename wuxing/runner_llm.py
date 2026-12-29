@@ -6,7 +6,8 @@
 import logging
 import time
 
-from wuxing.runner_support import _REASONING_DELTA_CAP, _ReasoningDeltaThrottle
+from wuxing.prefix_diff import first_diff, prefix_fingerprint, snapshot
+from wuxing.runner_support import _ReasoningDeltaThrottle
 
 logger = logging.getLogger(__name__)
 
@@ -89,6 +90,17 @@ class RunnerLlmMixin:
             return llm.chat(msgs)
         return llm.chat(msgs, tools=self._tool_schemas)
 
+    def _actual_prefix_snapshot(self) -> dict:
+        """provider 实际 payload 快照（system/tools/messages；内部键已剥除）。"""
+        messages = self._provider_messages()
+        system = ""
+        for message in messages:
+            if isinstance(message, dict) and message.get("role") == "system":
+                system = str(message.get("content") or "")
+                break
+        return snapshot(system, getattr(self, "_tool_schemas", ()) or (),
+                        messages)
+
     def _chat_traced(self, llm, unit_id: str, domain_id: str):
         """L1-1：LLM 轮次 trace（latency + 本轮 usage 增量真值）。
 
@@ -99,14 +111,19 @@ class RunnerLlmMixin:
         2026-10-01 专项 Task 2：流式 provider 逐段发 unit_reasoning_delta
         （节流合并 + 10k 封顶；有事件消费方时才启用流式）。
         """
+        _prefix_snapshot = self._actual_prefix_snapshot()
+        _prefix_diff = first_diff(
+            getattr(self, "_prev_prefix_snapshot", None), _prefix_snapshot)
+        _prefix_fp = prefix_fingerprint(
+            _prefix_snapshot["system"], _prefix_snapshot["tools"],
+            _prefix_snapshot["messages"])
+        self._prev_prefix_snapshot = _prefix_snapshot
         t0 = time.time()
         snap = self._usage.snapshot()
         on_delta = None
         throttle = None
         if self.emit_event is not None and callable(
                 getattr(llm, "chat_stream", None)):
-            sent = {"n": 0, "truncated": False}
-
             def _emit_delta(text: str) -> None:
                 from wuxing.events import UnitReasoningDelta
                 self.emit_event(UnitReasoningDelta(
@@ -118,14 +135,7 @@ class RunnerLlmMixin:
             def _on_delta(kind: str, text: str) -> None:
                 if kind != "reasoning" or not text:
                     return
-                if sent["n"] >= _REASONING_DELTA_CAP:
-                    if not sent["truncated"]:
-                        sent["truncated"] = True
-                        _emit_delta("…（思维链过长，已截断）")
-                    return
-                clipped = str(text)[:_REASONING_DELTA_CAP - sent["n"]]
-                sent["n"] += len(clipped)
-                throttle.push(clipped)
+                throttle.push(str(text))   # 2026-11-14：思维链不做长度截断
 
             on_delta = _on_delta
         try:
@@ -147,23 +157,96 @@ class RunnerLlmMixin:
             from wuxing.usage_tracker import UsageTracker
             self._last_call_usage = UsageTracker.aggregate(used)
             self._last_call_ts = time.time()
+        if used and self.emit_event is not None:
+            # 2026-11-14：usage 增量进事件流（壳顶栏实时指标；不含累计语义）
+            from wuxing.events import UsageUpdated
+            from wuxing.usage_tracker import UsageTracker
+            agg = UsageTracker.aggregate(used)
+            self.emit_event(UsageUpdated(
+                unit_id=unit_id, domain_id=domain_id,
+                input=int(agg.get("input", 0)),
+                output=int(agg.get("output", 0)),
+                cache_read=int(agg.get("cache_read", 0)),
+                cache_write=int(agg.get("cache_write", 0)),
+                reasoning_tokens=int(agg.get("reasoning_tokens", 0) or 0)))
         if self.trace is not None:
             # B12：thread-local 段（本线程调用序列——不串入并发碎片）
-            from wuxing.usage_tracker import trace_llm_call
+            from wuxing.usage_tracker import UsageTracker, trace_llm_call
+            _extra = dict(self._trace_fields())
+            _extra["prefix_fp_actual"] = _prefix_fp
+            _extra["cache_prefix_diff"] = {
+                "break_layer": _prefix_diff["break_layer"],
+                "first_diff_index": _prefix_diff["first_diff_index"],
+                "prefix_fp_actual": _prefix_fp,
+            }
+            if used:
+                _agg = UsageTracker.aggregate(used)
+                _input = int(_agg.get("input") or 0)
+                if _input > 0:
+                    _extra["cache_read_ratio"] = int(
+                        _agg.get("cache_read") or 0) / _input
             trace_llm_call(self.trace, unit_id, domain_id, self._rounds,
-                           latency, used,
-                           extra=self._trace_fields())
+                           latency, used, extra=_extra)
             if _rc:
                 self.trace.log("llm_reasoning", unit_id, domain_id,
                                round=self._rounds, text=_rc[:3000],
                                **self._trace_fields())
+        if _rc:
+            buf = getattr(self, "_reasoning_text", None)
+            if buf is None:
+                buf = {}
+                self._reasoning_text = buf
+            buf[unit_id] = (buf.get(unit_id, "") + str(_rc))[-6000:]
         if _rc and self.emit_event is not None:
             # R4-3：思维链进事件流（壳渲染「思考块」；文本封顶——事件体积可控）
             from wuxing.events import UnitReasoning
             self.emit_event(UnitReasoning(unit_id=unit_id, domain_id=domain_id,
                                           round=int(self._rounds or 0),
-                                          text=_rc[:10000]))
+                                          text=_rc))
         return out
+
+    def _emit_unit_summary(self, unit_id: str, domain_id: str) -> None:
+        """阶段思维摘要（2026-11-14）：LLM 一句话概括；失败/关闭 → 机械首行。
+
+        只在有 reasoning 的阶段发；事件供壳折叠卡头，失败不阻断主链。
+        """
+        if not getattr(self.cfg, "unit_summary_enabled", True):
+            return
+        text = (getattr(self, "_reasoning_text", {}) or {}).get(unit_id, "")
+        if not str(text).strip() or self.emit_event is None:
+            return
+        summary = ""
+        source = "mechanical"
+        try:
+            out = self.llm.chat([
+                {"role": "system", "content":
+                 "你是归档助手。用一句不超过 40 字的中文概括下面这段编程助手"
+                 "在单个执行阶段的思考要点，不要引号或句号，直接输出摘要。"},
+                {"role": "user", "content": str(text)[:4000]},
+            ])
+            raw = getattr(out, "text", None)
+            if raw is None and isinstance(out, dict):
+                raw = out.get("content") or out.get("text") or ""
+            if raw is None and isinstance(out, str):
+                raw = out
+            lines = [ln.strip() for ln in str(raw or "").splitlines()
+                     if ln.strip()]
+            summary = (lines[0] if lines else "").strip().strip(
+                "“”\"'")[:60]
+            if summary:
+                source = "llm"
+        except Exception:
+            summary = ""   # 摘要失败 → 机械兜底（不阻断）
+        if not summary:
+            lines = [ln.strip().lstrip("-*# ").strip()
+                     for ln in str(text).splitlines() if ln.strip()]
+            summary = (lines[0] if lines else "")[:60]
+            source = "mechanical"
+        if not summary:
+            return
+        from wuxing.events import UnitSummary
+        self.emit_event(UnitSummary(unit_id=unit_id, domain_id=domain_id,
+                                    summary=summary, source=source))
 
     def _unit_metrics(self, llm) -> dict:
         """P1 T1：单元 usage 汇总（B12：thread-local 段——并发碎片各记各的）。
@@ -187,6 +270,9 @@ class RunnerLlmMixin:
         """L3：碎片完成后记录共享三要素（确定性提取——失败也记录供循迹）。"""
         try:
             if self.shared is not None:
-                self.shared.record(result, params.get("fragment_key", ""), ws=self.ws)
+                self.shared.record(
+                    result, params.get("fragment_key", ""), ws=self.ws,
+                    deps=tuple(params.get("deps") or ()),
+                    domain=str(params.get("domain") or ""))
         except Exception as exc:
             logger.debug("共享记录写入失败（不阻断）：%s", exc)

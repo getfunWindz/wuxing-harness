@@ -346,13 +346,7 @@ function check(name, pass, detail) {
     check("单条批准（已决保留 + 余 1 + 批量条隐藏）",
       resolved && rowsLeft === 1 && batchHidden,
       `resolved=${resolved} rows=${rowsLeft} batchHidden=${batchHidden}`);
-    // 单条驳回：空理由阻断 → 填理由后驳回成功
-    await mouseClick('[data-st="confirm-reject:C-2"]');
-    await sleep(300);
-    const bad = await page.evaluate(() =>
-      document.querySelector('[data-st="confirm-reason:C-2"]')?.classList.contains("bad") ?? false);
-    check("驳回空理由阻断（bad 标记）", bad);
-    await page.type('[data-st="confirm-reason:C-2"]', "不完整");
+    // 单条驳回：原因可选——空原因直接提交
     await mouseClick('[data-st="confirm-reject:C-2"]');
     await sleep(800);
     const rejected = await waitFor(async () =>

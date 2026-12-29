@@ -1,0 +1,9 @@
+# WUXING WASM 扩展示例（B4：WASM 组件 / wasmtime 宿主）
+# 对照 Python 示例 docs/examples/extensions/wuxing-demo-extension（Python 后端 Phase 6 前照旧保留）
+name = "wuxing-demo"
+version = "0.1.0"
+api_version = "wuxing:extension@1"
+description = "WASM 扩展示例（对照 Python wuxing-demo-extension）"
+
+[capabilities]
+fs_read_roots = ["data"]

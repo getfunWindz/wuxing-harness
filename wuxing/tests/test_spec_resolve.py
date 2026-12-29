@@ -58,3 +58,33 @@ def test_create_provider_accepts_provider_ref():
 def test_create_provider_providers_none_is_legacy():
     p = create_provider("deepseek:deepseek-chat")
     assert p.name().startswith("deepseek")
+
+
+def test_create_provider_applies_preset_when_not_overridden():
+    from wuxing.llm.factory import create_provider
+    p = create_provider("deepseek/deepseek-flash", providers=PROVIDERS)
+    assert p.model == "deepseek-flash"
+    assert p.context_window == 1_000_000
+    assert p._max_tokens == 384_000
+    assert p._temperature is None          # 温度默认不发送
+    assert p._reasoning_effort == "high"   # medium → 就近更高档
+
+
+def test_create_provider_user_override_wins():
+    from wuxing.llm.factory import create_provider
+    p = create_provider({"provider": "deepseek", "model": "deepseek-flash",
+                         "context_window": 128_000, "max_tokens": 4096,
+                         "temperature": 0.0, "reasoning_effort": "low"}, providers=PROVIDERS)
+    assert p.context_window == 128_000
+    assert p._max_tokens == 4096
+    assert p._temperature == 0.0
+    assert p._reasoning_effort == "low"
+
+
+def test_credential_refs_fallback_to_first_saved_key():
+    """多 API：条目只有 credential_refs（未显式 active）→ 回退第一条。"""
+    providers = {"demo": {"type": "openai", "base_url": "https://x/v1",
+                          "credential_refs": ["DEMO_API_KEY_2",
+                                              "DEMO_API_KEY_3"]}}
+    spec = resolve_spec("demo/demo-model", providers)
+    assert spec["credential_ref"] == "DEMO_API_KEY_2"

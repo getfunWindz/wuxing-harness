@@ -59,12 +59,32 @@ export const MECHANISM_FIELDS: readonly string[] = [
   "sandbox_mode", "sandbox_container_template",
   "permission_profile", "content_trust_sanitize",
   "context_golden_pct", "context_managed_pct",
+  // 上下文注入机制（2026-11-14 最后一轮：全部可在设置中心发现/自定义）
+  "transcript_enabled", "transcript_shadow",
+  "transcript_llm_summary_enabled", "transcript_llm_summary_shadow",
+  "unit_summary_enabled",
+  "projection_enabled", "projection_shadow",
+  "plan_memo_enabled", "plan_barrier_enabled", "prefix_store_enabled",
+  "context_budget_tokens", "auto_trim_enabled", "auto_compact_llm_enabled",
 ];
 
 /** 模式分区字段（双模式批 1——默认模式 / 选择器显隐 / 纯净自动确认）。 */
 export const MODES_FIELDS: readonly string[] = [
   "mode_default", "mode_picker_enabled", "minimal_pure_auto_confirm",
+  "speed_tier", "auto_tier",
 ];
+
+/** 兼容别名只在配置解析层保留，不在设置下拉出现（2026-11-23 档位 v2）。 */
+const HIDDEN_OPTIONS: Readonly<Record<string, readonly string[]>> = {
+  speed_tier: ["standard", "audit"],
+};
+
+/** 下拉可见选项（过滤兼容别名；未知字段原样返回）。 */
+export function visibleOptions(name: string,
+                               options: readonly string[]): readonly string[] {
+  const hidden = HIDDEN_OPTIONS[name];
+  return hidden === undefined ? options : options.filter((v) => !hidden.includes(v));
+}
 
 export type ControlKind = "toggle" | "number" | "text" | "select" | "composite";
 
@@ -99,12 +119,39 @@ export interface FieldView {
 export interface ProviderEntryLike {
   readonly type?: string;
   readonly credential_ref?: string;
+  readonly credential_refs?: readonly string[];
 }
 
 /** 供应商凭据引用派生（与 view.ts refOf 同规则——单源）。
     credential_ref 优先；否则 `${id 大写规范化}_API_KEY`。 */
 export function providerCredentialRef(id: string, entry: ProviderEntryLike): string {
   return entry.credential_ref || `${id.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}_API_KEY`;
+}
+
+/** 已保存密钥 refs（active 优先；去重；无 refs 时由 active 派生单条）。 */
+export function normalizeCredentialRefs(
+  id: string, entry: ProviderEntryLike,
+): string[] {
+  const list: string[] = [];
+  for (const ref of entry.credential_refs ?? []) {
+    if (typeof ref === "string" && ref.trim() !== "" && !list.includes(ref)) {
+      list.push(ref);
+    }
+  }
+  const active = entry.credential_ref ?? "";
+  if (active !== "" && !list.includes(active)) list.unshift(active);
+  return list;
+}
+
+/** 新增密钥的下一个 ref：BASE / BASE_2 / BASE_3…（base 需为合法环境变量名）。 */
+export function nextCredentialRef(base: string, used: readonly string[]): string {
+  const b = base.trim() || "API_KEY";
+  if (!used.includes(b)) return b;
+  for (let i = 2; i < 1000; i += 1) {
+    const ref = `${b}_${i}`;
+    if (!used.includes(ref)) return ref;
+  }
+  return `${b}_${Date.now()}`;
 }
 
 /** 默认模型的凭据引用派生（2026-09-19：形状化用默认模型——非供应商专用）。
@@ -174,8 +221,89 @@ export function deriveFields(
       value: config.values[name],
       defaultValue: spec.default,
       source: typeof source === "string" ? source : "default",
-      ...(hasEnum ? { options: spec.enum } : {}),
+      ...(hasEnum && spec.enum !== null && spec.enum !== undefined
+        ? { options: visibleOptions(name, spec.enum) } : {}),
     });
   }
   return out;
+}
+
+/* ---------- 模型预设（2026-11-14） ---------- */
+
+/** 厂商预设（GET /api/v1/model-presets 的 models[id]）。 */
+export interface ModelPreset {
+  readonly context_window?: number | null;
+  readonly max_tokens?: number | null;
+  readonly temperature?: number | null;
+  readonly reasoning_effort?: string | null;
+  readonly max_tokens_field?: string;
+  readonly efforts?: readonly string[];
+  readonly known?: boolean;
+}
+
+const EFFORT_LABEL_KEYS: Record<string, string> = {
+  none: "settings.prov.reasoningNone",
+  minimal: "settings.prov.reasoningMinimal",
+  low: "settings.prov.reasoningLow",
+  medium: "settings.prov.reasoningMedium",
+  high: "settings.prov.reasoningHigh",
+  xhigh: "settings.prov.reasoningXhigh",
+  max: "settings.prov.reasoningMax",
+};
+
+/** effort 档位 → 本地化标签（未知档位回退原值）。 */
+export function effortLabel(level: string): string {
+  const key = EFFORT_LABEL_KEYS[level];
+  if (key === undefined) return level;
+  const text = t(key);
+  return text === key ? level : text;
+}
+
+const EFFORT_LEVELS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+/** 与后端 middle_effort 同口径：支持档位中间一档（奇数正中、偶数偏下；off 不计）。 */
+export function middleEffort(efforts: readonly string[]): string | null {
+  const tiers = efforts.filter((e) => EFFORT_LEVELS.includes(e) && e !== "none");
+  if (tiers.length === 0) return null;
+  return tiers[Math.floor((tiers.length - 1) / 2)] ?? null;
+}
+
+/** 预设摘要（模型行常显）——数字千分位、温度 null 显示「厂商默认」。 */
+export function presetSummary(preset: ModelPreset | undefined): string {
+  if (preset === undefined || preset.known === false) {
+    return t("settings.prov.presetUnknown");
+  }
+  const num = (value: number | null | undefined): string =>
+    value === null || value === undefined
+      ? t("settings.prov.presetInherit")
+      : value.toLocaleString("en-US");
+  const resolvedEffort = preset.reasoning_effort
+    ?? middleEffort(preset.efforts ?? []);
+  const effort = resolvedEffort === null || resolvedEffort === undefined
+    ? t("settings.prov.reasoningUnsupportedShort")
+    : effortLabel(resolvedEffort);
+  const temp = preset.temperature === null || preset.temperature === undefined
+    ? t("settings.prov.temperatureVendorDefault")
+    : String(preset.temperature);
+  return t("settings.prov.presetSummary", {
+    ctx: num(preset.context_window),
+    out: num(preset.max_tokens),
+    effort,
+    temp,
+  });
+}
+
+/** 模型 id 规范化（与后端 model_presets.normalize_model_id 同口径）。 */
+export function normalizeModelId(model: string): string {
+  const text = model.trim().toLowerCase();
+  const cut = text.lastIndexOf("/");
+  return (cut >= 0 ? text.slice(cut + 1) : text).trim();
+}
+
+/** 按模型 id 取预设（未识别 → undefined）。 */
+export function presetFor(
+  presets: Record<string, ModelPreset>,
+  id: string,
+): ModelPreset | undefined {
+  return presets[normalizeModelId(id)];
 }

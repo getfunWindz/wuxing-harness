@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>无形灵感分享 · WUXING</title>
+<meta name="description" content="无形灵感分享是 getfunWindz 的个人项目站点，收录 WUXING harness、技能与后续开发计划。WUXING：LLM 是辅佐者，机制是裁决者。">
+<meta name="theme-color" content="#1f5f4b">
+<meta property="og:title" content="无形灵感分享 · WUXING">
+<meta property="og:description" content="适用于通用任务的编程 harness：LLM 是辅佐者，机制是裁决者。">
+<meta property="og:type" content="website">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="site">
+  <div class="wrap">
+    <span class="brand">无形灵感分享<small>WUXING</small></span>
+    <nav>
+      <a href="docs/">文档</a>
+      <a href="downloads/">下载</a>
+      <a href="docs/remote-access.html">远程接入</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <h1>LLM 是辅佐者，<br>机制是裁决者。</h1>
+  <p class="lede">无形灵感分享是 getfunWindz 的个人项目站点，收录 WUXING harness、技能与后续开发计划。WUXING 把任务文本形状化为可执行计划，按域路由给受控 agent loop，用 DAG 编排碎片，以确认门与验收证据约束模型——不把「模型说完成了」当作完成。</p>
+  <div class="cta">
+    <a class="btn primary" href="docs/">查看文档</a>
+    <a class="btn" href="downloads/">下载与平台</a>
+  </div>
+
+  <h2>它解决的三件事</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>自跑一套，单用户令牌</h3>
+      <p>每个人的 harness 跑在自己的机器上，非环回绑定必须带令牌才启动（fail-closed）。不做托管、不共享算力。</p>
+    </div>
+    <div class="card">
+      <h3>远程可达，通路自选</h3>
+      <p>LAN / Tailscale / Cloudflare Tunnel / frp 任选，应用层令牌对所有通路一致生效；本站只提供文档说明，不提供公共接入服务。</p>
+    </div>
+    <div class="card">
+      <h3>证据优先验收</h3>
+      <p>done 由 verify 通过判定；失败分类贯穿卡片、事件与报告，产物可溯源、可复现。</p>
+    </div>
+  </div>
+
+  <h2>平台</h2>
+  <table>
+    <tr><th>平台</th><th>形态</th><th>状态</th></tr>
+    <tr><td>Android</td><td>WebView 薄壳 + 原生桥</td><td>先行</td></tr>
+    <tr><td>HarmonyOS</td><td>ArkTS 薄壳</td><td>开发中</td></tr>
+    <tr><td>iOS</td><td>未签名 IPA（需自签，7 天有效期）</td><td>预览</td></tr>
+  </table>
+  <p class="note">本站为个人项目展示与下载说明页；应用内的远程访问由使用者自建、自选通路并自持令牌。</p>
+
+  <h2>关于本站</h2>
+  <p>无形灵感分享是 getfunWindz 的个人项目站点，收录 WUXING harness、技能与后续开发计划。本站为个人非经营性展示页：不提供托管服务，不收集用户数据，无广告、无支付、无第三方软件下载。</p>
+</main>
+<footer class="site">
+  <div class="wrap">
+    <span>© 2026 无形灵感分享 · getfunwindz.com</span>
+    <span>个人项目站点 · 非经营性</span>
+    <!-- ICP备案号：上线后填写；公安备案号：公安备案通过后填写 -->
+  </div>
+</footer>
+</body>
+</html>

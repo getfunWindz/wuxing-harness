@@ -208,6 +208,38 @@ function rmIfExists(target, recursive = false) {
     JSON.stringify({ submitted2, card2, applied, main: fs.existsSync(MAIN_FILE),
                      wt: wtHasFile(), notice }));
 
+  // 5) 跨 run 冲突：再跑隔离（同文件）→ 预检冲突 + 重叠 → 应用失败可见 → 丢弃
+  const submitted3 = await submitTask("隔离演示");
+  const card3 = await waitFor(async () =>
+    await visible('[data-st="worktree-file:isolated-report.md"]'), 20000);
+  const conflictSeen = await waitFor(async () =>
+    await visible('[data-st="worktree-conflict:isolated-report.md"]'), 15000);
+  const overlapSeen = await waitFor(async () =>
+    await page.evaluate(() =>
+      !!document.querySelector('[data-st^="worktree-overlap:"]')), 10000);
+  check("跨 run 冲突：预检冲突 + 重叠可见",
+    submitted3 && card3 && conflictSeen && overlapSeen,
+    JSON.stringify({ submitted3, card3, conflictSeen, overlapSeen }));
+
+  const applyFailed = await clickUntil('[data-st="worktree-apply"]',
+    async () => await page.evaluate(() => {
+      const n = document.querySelector('[data-st="worktree-notice"]');
+      return !!n && (n.textContent || "").includes("失败");
+    }));
+  const mainText = fs.existsSync(MAIN_FILE)
+    ? fs.readFileSync(MAIN_FILE, "utf8") : "";
+  check("冲突应用失败 loud + 主检出保持上一 run 成果",
+    applyFailed && mainText.includes("隔离产物"),
+    JSON.stringify({ applyFailed, main: mainText.slice(0, 40) }));
+
+  const discarded3 = await clickUntil('[data-st="worktree-discard"]',
+    async () => await page.evaluate(() =>
+      document.querySelector('[data-st="worktree-card"]')?.hidden === true
+      || !document.querySelector('[data-st="worktree-card"]')));
+  check("冲突 run 可丢弃 + 主检出成果保留",
+    discarded3 && fs.existsSync(MAIN_FILE),
+    JSON.stringify({ discarded3, main: fs.existsSync(MAIN_FILE) }));
+
   check("无 pageerror", pageErrors.length === 0, pageErrors.join("; "));
 
   const failed = results.filter((r) => !r.pass);

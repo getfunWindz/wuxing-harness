@@ -1,0 +1,113 @@
+package wuxing:extension@1.0.0;
+
+/// 宿主日志接口（常开；不属能力门，无环境权限）。
+interface log {
+  /// 写日志（宿主侧 trace `extension_log`）。
+  log: func(level: string, message: string);
+}
+
+/// 宿主时钟接口（常开）。
+interface clock {
+  /// 当前 Unix 时间（毫秒）。
+  now-ms: func() -> u64;
+}
+
+/// 能力 `fs.read`：读取允许根（manifest `capabilities.fs_read_roots`）内文本文件。
+interface fs-read {
+  read: func(path: string) -> result<string, string>;
+}
+
+/// 能力 `fs.write`：写入允许根（manifest `capabilities.fs_write_roots`）内文件。
+interface fs-write {
+  write: func(path: string, content: string) -> result<u32, string>;
+}
+
+/// 能力 `net.http`：经 web_policy 的 HTTP GET（主机白名单 = manifest `capabilities.net_http_hosts`）。
+interface http {
+  get: func(url: string) -> result<string, string>;
+}
+
+/// 能力 `exec`：受控命令执行（白名单 → danger_guard → permissions → 沙箱）。
+interface exec {
+  record exec-result {
+    status: u32,
+    output: string,
+  }
+  run: func(command: string, timeout-ms: u32) -> result<exec-result, string>;
+}
+
+/// 能力 `env.read`：读取允许键（manifest `capabilities.env_read`）的环境变量。
+interface env-read {
+  get: func(key: string) -> result<string, string>;
+}
+
+/// 扩展组件导出面。
+interface guest {
+  /// 分发操作码（统一 dispatch 签名）。
+  enum op {
+    /// 工具执行：payload = {"tool","args"} → {"status","content","error"}
+    tool-execute,
+    /// 只读事件钩子：payload = {"event","data"} → 返回值忽略
+    event-hook,
+    /// tool_call 干预：payload = {"tool","args"} → {"decision","reason"?,"updated_input"?}
+    tool-call,
+    /// UserPromptSubmit：payload = {"prompt"} → {"additional_context"}
+    user-prompt-submit,
+    /// 扩展命令：payload = {"name","args"} → {"status","text","error"}
+    command-run,
+  }
+  /// 版本握手：必须返回 "wuxing:extension@1"。
+  api-version: func() -> string;
+  /// 注册期：返回注册描述 JSON（tools/hooks/prompt_segments/commands）。
+  register: func() -> result<string, string>;
+  /// 分发期：op + JSON 载荷 → JSON 结果。
+  dispatch: func(op: op, payload: string) -> result<string, string>;
+}
+
+/// 基础 world（无环境能力）：常开接口 + guest 导出。
+world extension {
+  import log;
+  import clock;
+  export guest;
+}
+
+/// 宿主侧聚合 world（仅供宿主 `bindgen!` 使用；聚合 base + 全部能力接口，
+/// 组件仍按各自 world（`extension` / `extension-<cap>`）构造）。
+world extension-host {
+  include extension;
+  import fs-read;
+  import fs-write;
+  import http;
+  import exec;
+  import env-read;
+}
+
+/// 能力 mixin world：需要 `fs.read` 的组件 include 本 world。
+world extension-fs-read {
+  include extension;
+  import fs-read;
+}
+
+/// 能力 mixin world：`fs.write`。
+world extension-fs-write {
+  include extension;
+  import fs-write;
+}
+
+/// 能力 mixin world：`net.http`。
+world extension-http {
+  include extension;
+  import http;
+}
+
+/// 能力 mixin world：`exec`。
+world extension-exec {
+  include extension;
+  import exec;
+}
+
+/// 能力 mixin world：`env.read`。
+world extension-env-read {
+  include extension;
+  import env-read;
+}

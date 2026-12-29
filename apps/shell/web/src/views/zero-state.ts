@@ -12,9 +12,12 @@ export interface ZeroStateInput {
   readonly newSession: boolean;
   readonly taskEmpty: boolean;
   readonly sessionHasContent: boolean;   // 保留入参（调用方仍计算）——推导不再依赖
+  /** 提交在途：已发起 submit、事件/响应尚未到达——不得回闪 hero（Bug#2）。 */
+  readonly submitting?: boolean;
 }
 
 export function deriveZeroState(input: ZeroStateInput): boolean {
   if (input.activeSession !== null) return false;
+  if (input.submitting === true) return false;
   return input.newSession || input.taskEmpty;
 }

@@ -172,7 +172,8 @@ class EngineSkillsMixin:
             return empty
 
     def _skill_evolution_hook(self, task_text: str, units: list, status: str,
-                              metrics: dict | None = None) -> None:
+                              metrics: dict | None = None,
+                              goal_verified: bool = True) -> None:
         """技能自进化（用户裁决 2026-09-12——默认开）：高效任务自评审沉淀 skill。
 
         机械证据闸（全 ok + done）→ LLM 自评审 → 沉淀（失败静默——技能是
@@ -180,6 +181,15 @@ class EngineSkillsMixin:
         E0-6：评审调用计入辅助账目（失败路径也记——已发生成本）；
         metrics 传入时尾差合并（评审在 _collect_metrics 之后运行）。
         """
+        if not goal_verified:
+            # P2-C：目标门未通过——不得沉淀技能（防假完成学习污染）
+            if self.trace is not None:
+                try:
+                    self.trace.log("skill_evolve_skipped", "", "",
+                                   reason="goal-unverified")
+                except Exception as exc:
+                    logger.debug("技能沉淀闸留痕失败（忽略）：%s", exc)
+            return
         if getattr(self, "isolated", False):
             return  # G4：隔离装配无技能面
         if not getattr(self.cfg, "skill_evolution_enabled", True):

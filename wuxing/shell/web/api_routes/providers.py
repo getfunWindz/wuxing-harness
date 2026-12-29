@@ -18,6 +18,7 @@ from wuxing.credentials import (
 from wuxing.credentials import (
     unset as credential_unset,
 )
+from wuxing.model_presets import load_catalog
 from wuxing.providers_catalog import catalog_entries
 from wuxing.shell.web.provider_probe import ProbeError, discover_models
 from wuxing.shell.web.server import error_response, json_response
@@ -86,5 +87,11 @@ def register(server, ctx) -> None:
     server.add_route("GET", r"^/api/v1/credentials/(?P<ref>[^/]+)$", h_credential_get)
     server.add_route("PUT", r"^/api/v1/credentials/(?P<ref>[^/]+)$", h_credential_set)
     server.add_route("DELETE", r"^/api/v1/credentials/(?P<ref>[^/]+)$", h_credential_delete)
+    @_guard
+    def h_model_presets(req):
+        """模型预设目录（只读；默认值/来源/校验日期）。"""
+        return json_response(load_catalog())
+
     server.add_route("GET", r"^/api/v1/providers/catalog$", h_providers_catalog)
+    server.add_route("GET", r"^/api/v1/model-presets$", h_model_presets)
     server.add_route("POST", r"^/api/v1/providers/discover$", h_providers_discover)

@@ -13,9 +13,10 @@
 import json
 import re
 
-from golden_ratio.realllm import DeepSeekLLM
+from golden_ratio.realllm import SHAPE_SYSTEM_PROMPT, DeepSeekLLM
 
 _FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL)
+_MAX_SHAPE_ATTEMPTS = 3
 
 
 def _response_text(resp) -> str:
@@ -59,3 +60,72 @@ class DefaultModelShapeLlm(DeepSeekLLM):
         """
         resp = self._provider.chat(messages)
         return json.loads(_json_payload(_response_text(resp)))
+
+    def _call_text(self, messages) -> str:
+        """单次调用并计账（与基类 _chat_with_retry 的 call_count 口径一致）。"""
+        self.call_count += 1
+        return _response_text(self._provider.chat(messages))
+
+    def shape_task(self, task_text):
+        """形状化 + 结构仲裁：机械修复孤立根，仍非法则带错误反馈重试。
+
+        MiMo 实测（2026-12-06）：JSON 可解析但偶发漏边（孤立节点）——旧路径
+        直接抛到引擎兜底。这里先用 `repair_dag` 机械补边（零额外调用），
+        不可修复时把校验错误回传给模型重试，最多 `_MAX_SHAPE_ATTEMPTS` 次。
+        """
+        from golden_ratio.validate import repair_dag, validate_shape_output
+
+        base = [{"role": "system", "content": SHAPE_SYSTEM_PROMPT},
+                {"role": "user", "content": task_text}]
+        messages = base
+        last_error = ""
+        for _attempt in range(_MAX_SHAPE_ATTEMPTS):
+            text = self._call_text(messages)
+            try:
+                raw = json.loads(_json_payload(text))
+            except (json.JSONDecodeError, TypeError, ValueError) as exc:
+                last_error = f"输出无法解析为 JSON: {exc}"
+                messages = base + [
+                    {"role": "assistant", "content": text[:4000] or "(空输出)"},
+                    {"role": "user", "content": (
+                        "上次输出无法解析为 JSON。请只输出严格 JSON："
+                        "不要 Markdown 围栏、不要前后说明；格式为 "
+                        '{"nodes": [...], "edges": [["上游id", "下游id"], ...]}。')},
+                ]
+                continue
+            if not isinstance(raw, dict):
+                last_error = "根节点必须是 JSON 对象"
+                messages = base + [
+                    {"role": "assistant", "content": text[:4000]},
+                    {"role": "user", "content": (
+                        "上次输出根节点不是 JSON 对象。请输出 "
+                        '{"nodes": [...], "edges": [...]}。')},
+                ]
+                continue
+            ok, norm, errs = validate_shape_output(raw)
+            if ok:
+                return norm
+            # 机械修复：孤立根挂前驱（不引入环；合法即返回，不耗额外调用）
+            try:
+                nodes, edges, changed = repair_dag(raw)
+            except Exception:
+                changed = False
+            if changed:
+                repaired = {"nodes": nodes, "edges": edges}
+                if "total_size" in raw:
+                    repaired["total_size"] = raw.get("total_size")
+                ok2, norm2, errs2 = validate_shape_output(repaired)
+                if ok2:
+                    return norm2
+                errs = errs2 or errs
+            last_error = "；".join(str(e) for e in errs[:3])
+            messages = base + [
+                {"role": "assistant", "content": text[:4000]},
+                {"role": "user", "content": (
+                    f"上次输出不合法：{last_error}。请重新输出完整 JSON"
+                    "（无 Markdown、无解释），确保：节点 id 为字符串且唯一；"
+                    "除根节点外每个节点至少有一条上游边（edges 必须覆盖所有非根节点）；"
+                    "无环、无孤立节点。")},
+            ]
+        raise ValueError(
+            f"形状化输出 {_MAX_SHAPE_ATTEMPTS} 次均非法: {last_error}")

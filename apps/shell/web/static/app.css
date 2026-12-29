@@ -116,6 +116,11 @@ body[data-state="ready"] .app-boot { display: none; }
   opacity: .45; flex: none; }
 .st-dot.on { background: #2e9e63; opacity: 1; }
 .st-dot.off { background: var(--bad); opacity: 1; }
+.st-key-row { display: flex; align-items: center; gap: 8px; padding: 4px 6px;
+  border: 1px solid var(--border, #d8dee4); border-radius: 8px; background: var(--panel, #fff); }
+.st-key-ref { flex: 1; min-width: 0; font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px; overflow-wrap: anywhere; }
+.st-key-active { color: #2e9e63; font-size: 12px; white-space: nowrap; }
 .st-labeled { display: flex; flex-direction: column; gap: 4px; }
 .st-fl { font-size: 12.5px; color: var(--muted, #6b7a8c); }
 .st-input { border: 1px solid var(--border, #d8dee4); border-radius: 8px;

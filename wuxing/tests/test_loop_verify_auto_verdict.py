@@ -118,7 +118,8 @@ def test_verify_budget_capped():
             self.calls += 1
             return "检查中还是不给结论"
 
-    cfg = EngineConfig(max_loop_rounds=6, max_unit_budget=5)
+    cfg = EngineConfig(max_loop_rounds=6, max_unit_budget=5,
+                       completion_gate_enabled=False)
     ws = Workspace(pathlib.Path(tempfile.mkdtemp()))
     llm = _Loop()
     r = Runner(cfg, DomainRegistry(cfg), ws, llm, BUILTIN_TOOLS(ws))
@@ -245,10 +246,9 @@ def test_verify_prompt_contract_reaches_runner_prompt():
     llm = CapturePrompt()
     r = Runner(cfg, DomainRegistry(cfg), ws, llm, BUILTIN_TOOLS(ws))
     r.run_unit("V-1", "verify", {"goal": "验收", "paths": "r.md", "result": ""})
-    prompt = "\n".join(m["content"] for m in llm.prompts
-                       if m.get("role") == "user")
+    prompt = "\n".join(m["content"] for m in llm.prompts)
     assert "最后一句" in prompt and "结论：不通过" in prompt, \
-        "模型实际收到的 verify prompt 必须含强化契约段"
+        "模型实际收到的 verify 上下文必须含强化契约段"
 
 
 def test_verify_prompt_reply_text_conclusion_required():
@@ -351,10 +351,9 @@ def test_verify_prompt_contract_fallback_summary_reaches_runner_prompt():
     llm = CapturePrompt()
     r = Runner(cfg, DomainRegistry(cfg), ws, llm, BUILTIN_TOOLS(ws))
     r.run_unit("V-1", "verify", {"goal": "验收", "paths": "r.md", "result": ""})
-    prompt = "\n".join(m["content"] for m in llm.prompts
-                       if m.get("role") == "user")
+    prompt = "\n".join(m["content"] for m in llm.prompts)
     assert "回退摘要" in prompt and ("read_file" in prompt or "读取工作区" in prompt), \
-        "模型实际收到的 verify prompt 必须含回退摘要转读指令"
+        "模型实际收到的 verify 上下文必须含回退摘要转读指令"
 
 
 def test_verify_prompt_contract_requires_workspace_index_reading():

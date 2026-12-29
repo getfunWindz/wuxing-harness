@@ -46,7 +46,7 @@ def test_conversation_msg_injected_between_system_and_prompt():
     """会话段位置：system → 会话段 → prompt（前缀稳定——动态参数在最后）。"""
     tmp = tempfile.mkdtemp()
     ws = Workspace(pathlib.Path(tmp))
-    cfg = EngineConfig()
+    cfg = EngineConfig(projection_enabled=False)
     llm = _CaptureLlm()
     st = _state(tmp)
     r = Runner(cfg, DomainRegistry(cfg), ws, llm, load_tools(ws),
@@ -66,7 +66,7 @@ def test_conversation_segment_identical_across_fragments():
     """红线：同轮内不同碎片的会话段逐字节一致（前缀共享的前提）。"""
     tmp = tempfile.mkdtemp()
     ws = Workspace(pathlib.Path(tmp))
-    cfg = EngineConfig()
+    cfg = EngineConfig(projection_enabled=False)
     llm = _CaptureLlm()
     st = _state(tmp, turns=2)
     r1 = Runner(cfg, DomainRegistry(cfg), ws, llm, load_tools(ws),
@@ -86,7 +86,7 @@ def test_no_conversation_backward_compatible():
     """无会话参数 → messages[1] 是 prompt（向后兼容——现有 530 测试语义）。"""
     tmp = tempfile.mkdtemp()
     ws = Workspace(pathlib.Path(tmp))
-    cfg = EngineConfig()
+    cfg = EngineConfig(projection_enabled=False)
     llm = _CaptureLlm()
     r = Runner(cfg, DomainRegistry(cfg), ws, llm, load_tools(ws))
     r.run_unit("F-1", "execute", {"goal": "实现", "task": "实现任务",

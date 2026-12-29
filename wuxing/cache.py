@@ -128,7 +128,7 @@ class ReplyCache:
             self.misses += 1
             return None
 
-    def put(self, key: str, value):
+    def put(self, key: str, value, persist: bool = True):
         with self._lock:  # P16 并发写入互斥（L2-2 修订：evict/索引维护全部入临界区——
             # 旧实现 evict 在锁外 → 并发 similar_get 迭代时字典变更 RuntimeError）
             if key not in self._data:
@@ -139,7 +139,8 @@ class ReplyCache:
                 self._order.append(key)
             self._data[key] = _serialize(copy.deepcopy(value))
             self._sim_index[key] = _tokens_for_sim(key)  # P1 T3：索引随写入维护
-            self._save()
+            if persist:
+                self._save()
 
     def singleflight(self, key: str, fn):
         """I1（v65）：同一 key 的并发调用只执行一次 fn（leader），其余等待结果。
@@ -248,8 +249,14 @@ class ShapeCache(ReplyCache):
     def key_for(self, task_text: str) -> str:
         return " ".join(str(task_text).split()).lower()
 
-    def put(self, task_text: str, dag: dict):
-        return super().put(self.key_for(task_text), copy.deepcopy(dag))
+    def put(self, task_text: str, dag: dict, persist: bool = True):
+        return super().put(self.key_for(task_text), copy.deepcopy(dag),
+                           persist=persist)
+
+    def entries(self) -> dict:
+        """只读快照（A/B 共享缓存用；mock 不落盘时从内存注入）。"""
+        with self._lock:
+            return copy.deepcopy(self._data)
 
     def get(self, task_text: str):
         return super().get(self.key_for(task_text))

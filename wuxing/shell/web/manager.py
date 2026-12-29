@@ -36,6 +36,10 @@ class BusyError(ManagerError):
     code = "busy"
 
 
+class ForbiddenError(ManagerError):
+    code = "forbidden"
+
+
 def _snake(name: str) -> str:
     return re.sub(r"(?<!^)(?=[A-Z])", "_", str(name)).lower()
 
@@ -603,17 +607,46 @@ class EngineManager:
             raise NotFoundError("该 run 非隔离运行——无 worktree")
         return rec
 
+    def _worktree_overlaps(self, rec: "_Run") -> list:
+        """同工作区其他隔离 run 的改动路径交集（只报告，不判冲突）。"""
+        ws_path = self._workspace(rec.ws_id)["path"]
+        try:
+            mine = {f["path"] for f in worktrees.changes(
+                ws_path, rec.run_id)}
+        except worktrees.WorktreeError:
+            return []
+        with self._lock:
+            others = [r for r in self._runs.values()
+                      if r.run_id != rec.run_id and r.ws_id == rec.ws_id
+                      and r.isolated and r.worktree_path]
+        out = []
+        for other in others:
+            try:
+                theirs = {f["path"] for f in worktrees.changes(
+                    ws_path, other.run_id)}
+            except worktrees.WorktreeError:
+                continue
+            common = sorted(mine & theirs)
+            if common:
+                out.append({"run_id": other.run_id, "paths": common})
+        return sorted(out, key=lambda row: row["run_id"])
+
     def worktree_review(self, run_id: str) -> dict:
-        """隔离 run 变更视图（文件清单 + diff；供壳 Review 面板）。"""
+        """隔离 run 变更视图（文件清单 + diff + 预检冲突 + 跨 run 重叠）。"""
         rec = self._isolated_rec(run_id)
         ws = self._workspace(rec.ws_id)
         try:
             files = worktrees.changes(ws["path"], rec.run_id)
             diff_text = worktrees.diff(ws["path"], rec.run_id)
+            check = worktrees.apply_check(ws["path"], rec.run_id)
         except worktrees.WorktreeError as exc:
             raise NotFoundError(str(exc)) from exc
         return {"run_id": rec.run_id, "path": rec.worktree_path,
-                "status": rec.status, "files": files, "diff": diff_text}
+                "status": rec.status, "files": files, "diff": diff_text,
+                "applicable": bool(check["ok"]),
+                "apply_error": "" if check["ok"] else check["error"],
+                "conflicts": check["conflicts"],
+                "overlaps": self._worktree_overlaps(rec)}
 
     def worktree_apply(self, run_id: str) -> dict:
         """应用 worktree 变更到主检出（显式；冲突 loud 不自动消解）。"""
@@ -622,8 +655,13 @@ class EngineManager:
         try:
             out = worktrees.apply(ws["path"], rec.run_id)
         except worktrees.WorktreeError as exc:
+            conflicts = [str(c.get("path") or "")
+                         for c in getattr(exc, "conflicts", [])
+                         if isinstance(c, dict) and c.get("path")]
             self.hub.emit("worktree_apply_error", workspace_id=rec.ws_id,
-                          run_id=rec.run_id, data={"error": str(exc)[:300]})
+                          run_id=rec.run_id,
+                          data={"error": str(exc)[:300],
+                                "conflicts": conflicts})
             raise ValueError(f"应用失败（冲突需人工处理）：{exc}") from exc
         self.hub.emit("worktree_applied", workspace_id=rec.ws_id,
                       run_id=rec.run_id, data={"files": out["files"]})
@@ -643,6 +681,56 @@ class EngineManager:
         self.hub.emit("worktree_discarded", workspace_id=rec.ws_id,
                       run_id=rec.run_id, data={"path": path})
         return {"ok": True, "path": path}
+
+    # ---- Wave3（2026-12-07）：DAG 账本查看 / replan（壳公开面）----
+
+    def _engine_for_run(self, run_id: str, ws_id: str | None = None):
+        rec = self._run(run_id)
+        if ws_id is not None and rec.ws_id != ws_id:
+            raise NotFoundError("该 run 不属于此工作区")
+        if rec.engine is None:
+            raise NotFoundError("该 run 尚无引擎（任务尚未启动）")
+        return rec, rec.engine
+
+    def dag_ledger(self, run_id: str, ws_id: str | None = None) -> dict:
+        """当前/历史 run 的 DAG 账本（历史只读；live=false）。"""
+        with self._lock:
+            rec = self._runs.get(run_id)
+        if rec is not None:
+            if ws_id is not None and rec.ws_id != ws_id:
+                raise NotFoundError("该 run 不属于此工作区")
+            if rec.engine is not None:
+                view = rec.engine.dag_ledger_view()
+                return {"run_id": rec.run_id, "live": True, **view}
+        if ws_id is None:
+            raise NotFoundError("该 run 尚无引擎（任务尚未启动）")
+        ws = self._workspace(ws_id)
+        from wuxing.engine import Engine
+        view = Engine.dag_ledger_view_for_run(ws["path"], run_id)
+        if not view.get("available") and not view.get("enabled"):
+            raise NotFoundError("该 run 没有 DAG 账本")
+        return {"run_id": run_id, "live": False, **view}
+
+    def replan_dag(self, run_id: str, fragments, *, reason: str = "replan",
+                   owner: str = "", ws_id: str | None = None) -> dict:
+        """显式重规划（append-only；owner 不匹配 → 403）。"""
+        rec, engine = self._engine_for_run(run_id, ws_id)
+        if not isinstance(fragments, list) or not fragments:
+            raise ValueError("fragments 必须为非空数组")
+        for frag in fragments:
+            if not isinstance(frag, dict) or not str(
+                    frag.get("fragment_id") or ""):
+                raise ValueError("每个 fragment 必须是带 fragment_id 的对象")
+        with self._cmd_lock_for(rec.ws_id):
+            try:
+                engine.replan_dag(fragments, reason=str(reason or "replan"),
+                                  owner=str(owner or "") or None)
+            except PermissionError as exc:
+                raise ForbiddenError(str(exc)) from exc
+            except RuntimeError as exc:
+                raise ValueError(str(exc)) from exc
+        view = engine.dag_ledger_view()
+        return {"run_id": rec.run_id, **view}
 
     @staticmethod
     def _prepare_session(ws_path: pathlib.Path, session) -> str:

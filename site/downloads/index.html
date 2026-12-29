@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>下载 · 无形灵感分享</title>
+<meta name="description" content="无形灵感分享 · WUXING 客户端下载与平台说明：Android / HarmonyOS / iOS（未签名 IPA 需自签）。本站只提供本人项目产物的下载说明。">
+<meta name="theme-color" content="#1f5f4b">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+<header class="site">
+  <div class="wrap">
+    <span class="brand">无形灵感分享<small>WUXING</small></span>
+    <nav><a href="../">首页</a><a href="../docs/">文档</a><a href="../docs/remote-access.html">远程接入</a></nav>
+  </div>
+</header>
+<main class="wrap">
+  <h1>下载</h1>
+  <p class="lede">客户端只是薄壳，真正的 harness 跑在你自己的机器上；装完壳之后按远程接入指南连上即可。本站只提供本人项目产物的下载说明，不托管第三方软件。</p>
+
+  <table>
+    <tr><th>平台</th><th>包</th><th>安装方式</th><th>状态</th></tr>
+    <tr>
+      <td>iOS</td>
+      <td><code>WuxingShell-unsigned.ipa</code></td>
+      <td>AltStore / Sideloadly 自签（免费证书 7 天有效，需重签）</td>
+      <td>预览版，签名需自备</td>
+    </tr>
+    <tr>
+      <td>Android</td>
+      <td>—</td>
+      <td>APK 直装（HTTPS 分发）</td>
+      <td>待发布</td>
+    </tr>
+    <tr>
+      <td>HarmonyOS</td>
+      <td>—</td>
+      <td>HAP / 应用市场</td>
+      <td>开发中</td>
+    </tr>
+  </table>
+
+  <h2>完整性校验</h2>
+  <p>所有安装包发布时同时公布 SHA-256；安装前请核对，避免中间人替换。</p>
+<pre># macOS / Linux
+shasum -a 256 WuxingShell-unsigned.ipa
+# Windows PowerShell
+Get-FileHash .\WuxingShell-unsigned.ipa -Algorithm SHA256</pre>
+
+  <h2>连接你的 harness</h2>
+  <p>安装后需要一个可达地址与访问令牌，见 <a href="../docs/remote-access.html">远程接入指南</a>。</p>
+  <p class="note">安装包尚未在本站托管：当前仓库不收录二进制，正式包发布后会在此页给出本人项目产物的直链与校验值。</p>
+</main>
+<footer class="site">
+  <div class="wrap">
+    <span>© 2026 无形灵感分享 · getfunwindz.com</span>
+    <span>个人项目站点 · 非经营性</span>
+    <!-- ICP备案号：上线后填写；公安备案号：公安备案通过后填写 -->
+  </div>
+</footer>
+</body>
+</html>

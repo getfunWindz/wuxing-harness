@@ -7,22 +7,26 @@ version: 0.1
 
 # Find Skill
 
+> 本技能所在目录：`load_skill("find-skill")` 返回的 `[技能目录]` 字段；
+> 执行脚本用该目录下的 `scripts/discover.py`。
+
 > 唯一内置技能：帮助新用户发现适合自己的 skill 并安装。
 
 ## 你要做什么
 
 当你被告知「找技能 / 需要什么技能 / 帮我装个技能」时，按下述三步执行：
 
-1. **提取信息**：从用户问题中提取任务目标（必选）、任务约束（可选）、关键词 3-10 个（逗号分隔）、候选数量（默认 5）。
-2. **查询**：切换到本技能所在目录（包含本 SKILL.md），执行：
+1. 提取信息：从用户问题中提取任务目标（必选）、任务约束（可选）、关键词 3-10 个（逗号分隔）、候选数量（默认 5）。
+2. 查询：用 `load_skill("find-skill")` 返回的 `[技能目录]` 拼绝对路径执行（不必 cd）：
    ```bash
-   python scripts/discover.py --goal "<任务目标>" --keywords "<k1,k2>" [--constraints "<约束>"] [--max-results 5]
+   python "<技能目录>/scripts/discover.py" --goal "<任务目标>" --keywords "<k1,k2>" [--constraints "<约束>"] [--max-results 5]
    ```
    查询源为 SkillRadar Discover（可用配置 `skill_radar_url` 覆盖，默认 https://api.skillradar.quest）。
-3. **展示与确认**：
+3. 展示与确认 + 安装：
    - 将候选结果（名称+描述）展示给用户；
-   - **必须获得用户明确同意后才安装**（除非 auto_confirm=True——人工介入哲学：安装影响后续所有任务）；
-   - 用户确认后，按候选的安装说明下载并写入 `~/.wuxing/skills/<name>/`（SKILL.md + scripts/），安装完成后验证注册表可见。
+   - 安装必须调用 `install_skill(name, description, content, scripts)` 工具：首次调用只发起用户确认（不落盘），用户选「允许安装」后用相同参数再次调用才写入 `~/.wuxing/skills/<name>/`；
+   - 禁止直接用 bash/写文件工具写 `~/.wuxing/skills`（绕过确认门）；
+   - 安装完成后用 `load_skill` 或 `search_skills` 验证注册表可见。
 
 ## 注意
 

@@ -188,8 +188,8 @@ class ConversationState:
             row["thoughts"] = [
                 {"unit_id": str(t.get("unit_id", "")),
                  "round": int(t.get("round", 0) or 0),
-                 "text": str(t.get("text", ""))[:4000]}
-                for t in thoughts][:30]
+                 "text": str(t.get("text", ""))}
+                for t in thoughts]
         if fragment_digest:
             row["fragment_digest"] = str(fragment_digest)
         if artifact_excerpts:
@@ -251,13 +251,13 @@ class ConversationState:
                 for t in list(row.get("thoughts") or []) + list(thoughts):
                     key = (str(t.get("unit_id", "")),
                            int(t.get("round", 0) or 0),
-                           str(t.get("text", ""))[:4000])
+                           str(t.get("text", "")))
                     if key in seen:
                         continue
                     seen.add(key)
                     merged.append({"unit_id": key[0], "round": key[1],
                                    "text": key[2]})
-                row["thoughts"] = merged[-30:]
+                row["thoughts"] = merged
             if artifacts:
                 row["artifacts"] = [str(a) for a in artifacts]
             self.turns[idx] = row

@@ -31,6 +31,18 @@ def main():
     branch.add_argument("--focus", default="")
     tickets_cmd = sub.add_parser("tickets", help="实施票据列表（含认领状态——G8）")
     tickets_cmd.add_argument("--workdir", default=None)
+    dag_cmd = sub.add_parser("dag-ledger", help="DAG 修订账本（Wave3：show/replan）")
+    dag_sub = dag_cmd.add_subparsers(dest="dag_action", required=True)
+    dag_show = dag_sub.add_parser("show", help="查看当前 revision")
+    dag_show.add_argument("--path", required=True, help="账本 JSON 路径")
+    dag_replan = dag_sub.add_parser("replan", help="追加 revision（JSON frags）")
+    dag_replan.add_argument("--path", required=True, help="账本 JSON 路径")
+    dag_replan.add_argument("--frags", required=True,
+                            help="frags JSON 文件（数组）")
+    dag_replan.add_argument("--owner", required=True)
+    dag_replan.add_argument("--reason", default="cli_replan")
+    dag_replan.add_argument("--tickets", default="",
+                            help="逗号分隔票据 id（可选）")
     ext = sub.add_parser("ext", help="扩展命令（E2-3）")
     ext_sub = ext.add_subparsers(dest="action", required=True)
     ext_list = ext_sub.add_parser("list", help="列出扩展命令")
@@ -134,6 +146,51 @@ def main():
             suffix = f" · 认领：{claimed}" if claimed else ""
             print(f"{t.get('id')} [{t.get('status')}] "
                   f"{t.get('title') or ''}{suffix}")
+        return 0
+    if args.cmd == "dag-ledger":
+        from wuxing import dag_ledger as _dl
+        path = pathlib.Path(args.path)
+        try:
+            ledger = _dl.load_ledger(path)
+        except ValueError as e:
+            print(f"error: {e}")
+            return 2
+        if ledger is None:
+            print("（无账本）")
+            return 0
+        if args.dag_action == "show":
+            cur = _dl.current_revision(ledger) or {}
+            print(f"current: {cur.get('revision_id')} seq={cur.get('seq')} "
+                  f"owner={cur.get('owner')} front={cur.get('front')}")
+            print("tickets: " + (",".join(cur.get("tickets") or ()) or "—")
+                  + f"  conflicts={len(cur.get('conflict_edges') or ())}")
+            for f in cur.get("fragments") or ():
+                print(f"- {f.get('fragment_id')} [{f.get('domain')}] "
+                      f"deps={f.get('deps')} "
+                      f"deliverables={f.get('deliverables')}")
+            return 0
+        try:
+            frags = json.loads(pathlib.Path(args.frags).read_text(
+                encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            print(f"error: {e}")
+            return 2
+        if not isinstance(frags, list):
+            print("error: --frags 需要 JSON 数组")
+            return 2
+        tickets = [x.strip() for x in str(args.tickets or "").split(",")
+                   if x.strip()]
+        try:
+            ledger2 = _dl.append_revision(
+                ledger, frags, owner=args.owner, reason=args.reason,
+                tickets=tickets or None)
+            _dl.save_ledger(path, ledger2)
+        except (ValueError, PermissionError, OSError) as e:
+            print(f"error: {e}")
+            return 2
+        cur = _dl.current_revision(ledger2) or {}
+        print(f"replanned: {cur.get('revision_id')} seq={cur.get('seq')} "
+              f"owner={cur.get('owner')}")
         return 0
     if args.cmd == "ext":
         eng = Engine(workdir=args.workdir)

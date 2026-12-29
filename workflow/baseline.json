@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "recorded_at": "2026-11-14T14:57:31+00:00",
+  "commit": "29cd6226",
+  "branch": "master",
+  "engine": {
+    "passed": 2370,
+    "skipped": 1,
+    "failed": 0,
+    "source": "engine-20261114-224412.log"
+  },
+  "algo": {
+    "passed": 251,
+    "skipped": 0,
+    "failed": 0,
+    "source": "algo-20261114-224412.log"
+  },
+  "frontend": {
+    "passed": 287,
+    "failed": 0,
+    "source": "frontend-20261114-224412.log"
+  },
+  "e2e": {
+    "passed": 20,
+    "total": 20,
+    "failed": 0,
+    "status": "PASS",
+    "source": "e2e-20261114-224923.log"
+  }
+}

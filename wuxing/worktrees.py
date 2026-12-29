@@ -207,31 +207,118 @@ def diff(main_root, run_id, max_chars: int = 20000) -> str:
     return out
 
 
-def apply(main_root, run_id) -> dict:
-    """显式应用 worktree 变更到主检出（W5；冲突/失败 loud 不自动消解）。
+def _patch_paths(patch: str) -> list:
+    return [m.group(1) for m in re.finditer(
+        r"^diff --git a/(.+?) b/", patch, re.MULTILINE)]
 
-    只含非 `.wuxing/` 变更；返回 `{"files": 变更文件数}`。
-    """
-    path = worktree_path(main_root, run_id)
-    if not path.is_dir():
-        raise WorktreeError(f"worktree 不存在: {path}")
-    patch = _staged_diff(path)
-    files = sum(1 for line in patch.splitlines()
-                if line.startswith("diff --git "))
-    if files == 0:
-        return {"files": 0}
-    # 经临时文件传递（UTF-8 字节——避开 Windows 控制台/输入编码差异）
+
+def _patch_files(patch: str) -> int:
+    return sum(1 for line in patch.splitlines()
+               if line.startswith("diff --git "))
+
+
+def _apply_error(proc) -> str:
+    return ((proc.stderr or "") + "\n" + (proc.stdout or "")).strip()[:500]
+
+
+def _conflict_items(error: str, patch: str) -> list:
+    """从 git apply 错误文本提取冲突路径/原因；解析失败回退补丁路径。"""
+    items: list = []
+    seen: set = set()
+    for line in error.splitlines():
+        text = line.strip()
+        if not text.startswith("error:"):
+            continue
+        body = text[len("error:"):].strip()
+        m = re.match(r"patch failed:\s+(.+?)(?::\d+)?$", body)
+        path = m.group(1) if m else None
+        if path is None:
+            m = re.match(
+                r"(.+?):\s+(patch does not apply|already exists.*|"
+                r"No such file.*)$", body)
+            if m:
+                path = m.group(1)
+        if path and path not in seen:
+            seen.add(path)
+            items.append({"path": path, "reason": body})
+    if items:
+        return sorted(items, key=lambda item: item["path"])
+    return [{"path": p, "reason": error}
+            for p in sorted(_patch_paths(patch))]
+
+
+def _apply_patch(main_root, patch: str, *, check: bool):
+    """把补丁交给 `git apply`（可选 --check）；返回 CompletedProcess。"""
     import tempfile
     fd, tmp = tempfile.mkstemp(suffix=".patch")
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
             fh.write(patch)
-        _git(main_root, "apply", "--whitespace=nowarn", tmp)
+        args = ["git", "-C", str(main_root), "apply",
+                "--whitespace=nowarn"]
+        if check:
+            args.append("--check")
+        args.append(tmp)
+        try:
+            return subprocess.run(args, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace",
+                                  timeout=120, check=False)
+        except OSError as exc:
+            raise WorktreeError(f"git unavailable: {exc}") from exc
+        except subprocess.TimeoutExpired as exc:
+            raise WorktreeError("git apply timeout") from exc
     finally:
         try:
             os.unlink(tmp)
         except OSError as exc:
             logger.debug("补丁临时文件清理失败（不阻断）：%s", exc)
+
+
+def _prepare_apply(main_root, run_id):
+    path = worktree_path(main_root, run_id)
+    if not path.is_dir():
+        raise WorktreeError(f"worktree 不存在: {path}")
+    patch = _staged_diff(path)
+    return patch, _patch_files(patch)
+
+
+def apply_check(main_root, run_id) -> dict:
+    """应用预检（git apply --check；只读，不改主检出）。"""
+    patch, files = _prepare_apply(main_root, run_id)
+    if files == 0:
+        return {"ok": True, "files": 0, "conflicts": [], "error": ""}
+    proc = _apply_patch(main_root, patch, check=True)
+    if proc.returncode == 0:
+        return {"ok": True, "files": files, "conflicts": [], "error": ""}
+    error = _apply_error(proc)
+    return {"ok": False, "files": files,
+            "conflicts": _conflict_items(error, patch), "error": error}
+
+
+def apply(main_root, run_id) -> dict:
+    """显式应用 worktree 变更到主检出（W5；冲突/失败 loud 不自动消解）。
+
+    先 `git apply --check` 预检：冲突 → WorktreeError（附 `conflicts`），
+    主检出零覆盖；通过后才真正 apply（仍失败同样 loud）。
+    只含非 `.wuxing/` 变更；返回 `{"files": 变更文件数}`。
+    """
+    patch, files = _prepare_apply(main_root, run_id)
+    if files == 0:
+        return {"files": 0}
+    check = _apply_patch(main_root, patch, check=True)
+    if check.returncode != 0:
+        error = _apply_error(check)
+        exc = WorktreeError(f"应用冲突（不自动消解）：{error}")
+        exc.conflicts = _conflict_items(error, patch)
+        exc.files = files
+        raise exc
+    proc = _apply_patch(main_root, patch, check=False)
+    if proc.returncode != 0:
+        error = _apply_error(proc)
+        exc = WorktreeError(f"应用失败（不自动消解）：{error}")
+        exc.conflicts = _conflict_items(error, patch)
+        exc.files = files
+        raise exc
     return {"files": files}
 
 

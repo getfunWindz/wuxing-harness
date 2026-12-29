@@ -26,7 +26,7 @@ def _route_table():
 
 # Q1 拆分前基线（2026-09-28 · 87 条）+ A10 answer + E3-1/R5（T5）worktree 3 条
 # + O2-2 P3 浏览器允许条目 2 条 + 重大优化清单 #3 域提示词 2 条 + §11.5-① 身份 2 条
-# （现行 97 条 = /health + 96 API）——逐条锁定，新增路由须同步本清单
+# （现行 103 条 = /health + 102 API）——逐条锁定，新增路由须同步本清单
 _EXPECTED_ROUTES = [
     ('DELETE', '^/api/v1/credentials/(?P<ref>[^/]+)$'),
     ('DELETE', '^/api/v1/folders/(?P<fid>[0-9a-f]+)$'),
@@ -45,6 +45,7 @@ _EXPECTED_ROUTES = [
     ('GET', '^/api/v1/interaction$'),
     ('GET', '^/api/v1/maintenance$'),
     ('GET', '^/api/v1/mcp$'),
+    ('GET', '^/api/v1/model-presets$'),
     ('GET', '^/api/v1/notifications$'),
     ('GET', '^/api/v1/prompts/domains$'),
     ('GET', '^/api/v1/providers/catalog$'),
@@ -77,6 +78,7 @@ _EXPECTED_ROUTES = [
     ('GET', '^/api/v1/workspaces/(?P<ws>[0-9a-f]+)/sessions/(?P<name>[^/]+)/rounds$'),
     ('GET', '^/api/v1/workspaces/(?P<ws>[0-9a-f]+)/skills$'),
     ('GET', '^/api/v1/workspaces/(?P<ws>[0-9a-f]+)/snapshot$'),
+    ('GET', '^/api/v1/workspaces/(?P<ws>[0-9a-f]+)/tasks/(?P<run>[0-9a-f]+)/dag-ledger$'),
     ('GET', '^/api/v1/workspaces/(?P<ws>[0-9a-f]+)/tasks/(?P<run>[0-9a-f]+)/worktree$'),
     ('GET', '^/api/v1/workspaces/(?P<ws>[0-9a-f]+)/tasks/history$'),
     ('GET', '^/api/v1/workspaces/(?P<ws>[0-9a-f]+)/tickets$'),
@@ -112,6 +114,7 @@ _EXPECTED_ROUTES = [
     ('POST', '^/api/v1/workspaces/(?P<ws>[0-9a-f]+)/tasks/(?P<run>[0-9a-f]+)/archive$'),
     ('POST', '^/api/v1/workspaces/(?P<ws>[0-9a-f]+)/tasks/(?P<run>[0-9a-f]+)/cancel$'),
     ('POST', '^/api/v1/workspaces/(?P<ws>[0-9a-f]+)/tasks/(?P<run>[0-9a-f]+)/confirm$'),
+    ('POST', '^/api/v1/workspaces/(?P<ws>[0-9a-f]+)/tasks/(?P<run>[0-9a-f]+)/dag-ledger/replan$'),
     ('POST', '^/api/v1/workspaces/(?P<ws>[0-9a-f]+)/tasks/(?P<run>[0-9a-f]+)/resume$'),
     ('POST', '^/api/v1/workspaces/(?P<ws>[0-9a-f]+)/tasks/(?P<run>[0-9a-f]+)/rollback$'),
     ('POST', '^/api/v1/workspaces/(?P<ws>[0-9a-f]+)/tasks/(?P<run>[0-9a-f]+)/worktree/apply$'),

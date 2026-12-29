@@ -19,6 +19,7 @@ R5-1 供应商引用：spec 可为 "<provider_id>/<model_id>" 或
   credential_ref 等由供应商提供，spec 自字段优先覆盖）；未命中回退旧解析。
 """
 from wuxing.llm.mock import MockLlmProvider
+from wuxing.model_presets import effective_settings
 
 
 def resolve_api_key_for(spec, providers: dict | None,
@@ -66,6 +67,32 @@ def _resolve_api_key(spec: dict, allow_stored: bool = True):
     return credentials.resolve(str(ref), allow_store=allow_stored)
 
 
+def _provider_id_of(spec) -> str | None:
+    """spec → provider id（预设查找用）；未声明返回 None。"""
+    if isinstance(spec, str):
+        if "/" in spec:
+            return spec.split("/", 1)[0]
+        if ":" in spec:
+            return spec.split(":", 1)[0]
+        return None
+    if isinstance(spec, dict):
+        pid = spec.get("provider") or spec.get("type")
+        return str(pid) if pid else None
+    return None
+
+
+def _expand_provider_entry(entry: dict, **extra) -> dict:
+    """注册表条目 → spec（剔除管理字段；多 API 未 active → 回退第一条）。"""
+    out = {k: v for k, v in entry.items()
+           if k not in ("display_name", "models", "credential_refs")}
+    if not out.get("credential_ref"):
+        refs = entry.get("credential_refs")
+        if isinstance(refs, list) and refs:
+            out["credential_ref"] = str(refs[0])
+    out.update(extra)
+    return out
+
+
 def resolve_spec(spec, providers: dict | None):
     """provider/model 引用展开（R5-1/E1）——未命中回退旧解析（零迁移）。
 
@@ -84,16 +111,14 @@ def resolve_spec(spec, providers: dict | None):
             # 配置值错误（供应商 id 未注册）而非类型错误——TRY004 不适用
             raise ValueError(  # noqa: TRY004
                 f"spec.provider 未在 providers 注册：{pid!r}（可用：{sorted(providers)}）")
-        out = {k: v for k, v in entry.items() if k not in ("display_name", "models")}
+        out = _expand_provider_entry(entry)
         out.update({k: v for k, v in spec.items() if k != "provider"})
         return out
     if isinstance(spec, str) and "/" in spec:
         pid, model = spec.split("/", 1)
         entry = providers.get(pid)
         if isinstance(entry, dict) and model:
-            out = {k: v for k, v in entry.items() if k not in ("display_name", "models")}
-            out["model"] = model
-            return out
+            return _expand_provider_entry(entry, model=model)
     return spec
 
 
@@ -120,6 +145,10 @@ def _heal_credentials_ref_via_registry(spec: dict, providers: dict | None) -> di
         if str(entry.get("base_url") or "").rstrip("/") != base:
             continue
         ref = entry.get("credential_ref") or entry.get("api_key_env")
+        if not ref:
+            refs = entry.get("credential_refs")
+            if isinstance(refs, list) and refs:
+                ref = refs[0]   # 多 API：未显式 active → 回退第一条
         if ref:
             return {**spec, "credential_ref": str(ref)}
     return spec
@@ -129,6 +158,7 @@ def create_provider(spec, max_retries: int | None = None, timeout: float | None 
                    providers: dict | None = None,
                    allow_stored_credentials: bool = True):
     """spec → LlmProvider。allow_stored_credentials=False：凭据 env-only（G4 隔离装配）。"""
+    pid = _provider_id_of(spec)
     spec = resolve_spec(spec, providers)
     if isinstance(spec, str):
         if spec == "mock":
@@ -147,7 +177,15 @@ def create_provider(spec, max_retries: int | None = None, timeout: float | None 
         api_key = _resolve_api_key(spec, allow_stored=allow_stored_credentials)
         spec_ref = spec.get("credential_ref") or spec.get("api_key_env") or None
         headers = spec.get("headers") or {}
-        temperature = spec.get("temperature", 0.0)
+        settings = effective_settings(str(model or ""), pid, overrides=spec)
+        temperature = settings["temperature"]
+        reasoning_effort = settings["reasoning_effort"]
+        max_tokens = settings["max_tokens"]
+        context_window = settings["context_window"]
+        max_tokens_field = settings["max_tokens_field"]
+        explicit = {k: spec[k] for k in ("context_window", "max_tokens", "temperature",
+                                         "reasoning_effort", "max_tokens_field")
+                    if k in spec}
         mr = max_retries if max_retries is not None else 4      # P12 定案默认
         spec_to = spec.get("timeout")                           # S1：条目级覆盖
         if spec_to is not None:
@@ -165,24 +203,42 @@ def create_provider(spec, max_retries: int | None = None, timeout: float | None 
             provider = DeepSeekLlmProvider(model=model or "deepseek-chat",
                                            base_url=spec.get("base_url", "https://api.deepseek.com"),
                                            api_key=api_key, max_retries=mr, headers=headers,
-                                           temperature=temperature, timeout=to)
+                                           temperature=temperature, timeout=to,
+                                           reasoning_effort=reasoning_effort,
+                                           max_tokens=max_tokens,
+                                           context_window=context_window,
+                                           max_tokens_field=max_tokens_field,
+                                           explicit=explicit)
         elif ptype == "openai":
             from wuxing.llm.openai import OpenAIChatProvider
             provider = OpenAIChatProvider(model=model or "gpt-4o-mini",
                                           base_url=spec.get("base_url", "https://api.openai.com/v1"),
                                           api_key=api_key, max_retries=mr, headers=headers,
-                                          temperature=temperature, timeout=to)
+                                          temperature=temperature, timeout=to,
+                                          reasoning_effort=reasoning_effort,
+                                          max_tokens=max_tokens,
+                                          context_window=context_window,
+                                          max_tokens_field=max_tokens_field,
+                                          explicit=explicit)
         elif ptype == "responses":
             from wuxing.llm.openai import OpenAIResponsesProvider
             provider = OpenAIResponsesProvider(model=model or "gpt-4o-mini",
                                                base_url=spec.get("base_url", "https://api.openai.com/v1"),
-                                               api_key=api_key, max_retries=mr, timeout=to)
+                                               api_key=api_key, max_retries=mr, timeout=to,
+                                               temperature=temperature,
+                                               reasoning_effort=reasoning_effort,
+                                               max_tokens=max_tokens,
+                                               context_window=context_window,
+                                               explicit=explicit)
         elif ptype == "anthropic":
             from wuxing.llm.anthropic import AnthropicProvider
             provider = AnthropicProvider(model=model or "claude-sonnet-4-5",
                                          base_url=spec.get("base_url", "https://api.anthropic.com/v1"),
                                          api_key=api_key, max_retries=mr, headers=headers,
-                                         timeout=to)
+                                         timeout=to, temperature=temperature,
+                                         max_tokens=max_tokens,
+                                         context_window=context_window,
+                                         explicit=explicit)
         if provider is not None:
             # 2026-10-01：留存凭据引用（spec() 回构不丢 key 解析路径）
             provider._credential_ref = spec_ref

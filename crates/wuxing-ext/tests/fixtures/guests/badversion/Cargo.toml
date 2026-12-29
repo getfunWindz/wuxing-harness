@@ -1,0 +1,10 @@
+[package]
+name = "wuxing-ext-fixture-badversion"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wit-bindgen = "0.64"

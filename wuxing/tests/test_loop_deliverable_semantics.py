@@ -110,7 +110,10 @@ def test_plan_artifact_injected_to_dep_free_fragment():
                 return ("方案：先分析后开发\n"
                         "TOOLCALL:write_artifact path=plan.md kind=plan content=方案文本")
             if "请验收" in joined:
-                return "TOOLCALL:read_dependency path=plan.md\n结论：通过"
+                import re as _re
+                hits = _re.findall(r"待验产物路径：\s*(\S+)", joined)
+                dep = hits[-1] if hits else "plan.md"
+                return f"TOOLCALL:read_dependency path={dep}\n结论：通过"
             return "执行完成\nTOOLCALL:write_artifact path=out.md kind=result content=产物"
     eng = Engine(workdir=pathlib.Path(tempfile.mkdtemp()), llm=L5(),
                  auto_confirm=True)

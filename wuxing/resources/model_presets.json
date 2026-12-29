@@ -1,0 +1,2638 @@
+{
+ "version": 1,
+ "checked": "2026-11-14",
+ "defaults": {
+  "effort_policy": "middle",
+  "temperature": null
+ },
+ "models": {
+  "claude-fable-5": {
+   "context_window": 1000000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_tokens",
+   "efforts": [
+    "xhigh",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "claude-fable-5-1": {
+   "context_window": 1000000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_tokens",
+   "efforts": [
+    "xhigh",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "claude-haiku-4-5": {
+   "context_window": 200000,
+   "max_tokens": 64000,
+   "max_tokens_field": "max_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "claude-haiku-4-5-20251001": {
+   "context_window": 200000,
+   "max_tokens": 64000,
+   "max_tokens_field": "max_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "claude-opus-4-5": {
+   "context_window": 200000,
+   "max_tokens": 64000,
+   "max_tokens_field": "max_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "claude-opus-4-5-20251101": {
+   "context_window": 200000,
+   "max_tokens": 64000,
+   "max_tokens_field": "max_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "claude-opus-4-6": {
+   "context_window": 1000000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_tokens",
+   "efforts": [
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "claude-opus-4-7": {
+   "context_window": 1000000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_tokens",
+   "efforts": [
+    "xhigh",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "claude-opus-4-8": {
+   "context_window": 1000000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_tokens",
+   "efforts": [
+    "xhigh",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "claude-opus-5": {
+   "context_window": 1000000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_tokens",
+   "efforts": [
+    "xhigh",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "claude-opus-5-5": {
+   "context_window": 1000000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_tokens",
+   "efforts": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "claude-sonnet-4-5": {
+   "context_window": 1000000,
+   "max_tokens": 64000,
+   "max_tokens_field": "max_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "claude-sonnet-4-5-20250929": {
+   "context_window": 1000000,
+   "max_tokens": 64000,
+   "max_tokens_field": "max_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "claude-sonnet-4-6": {
+   "context_window": 1000000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_tokens",
+   "efforts": [
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "claude-sonnet-5": {
+   "context_window": 1000000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_tokens",
+   "efforts": [
+    "xhigh",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "codestral-latest": {
+   "context_window": 256000,
+   "max_tokens": 4096,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "cosmos-reason2-8b": {
+   "context_window": 131072,
+   "max_tokens": 16384,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "deep-research-max-preview-04-2026": {
+   "context_window": 131072,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "deep-research-preview-04-2026": {
+   "context_window": 131072,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "deepseek-flash": {
+   "context_window": 1000000,
+   "max_tokens": 384000,
+   "max_tokens_field": "max_tokens",
+   "efforts": [
+    "low",
+    "high",
+    "max"
+   ],
+   "source": "official:https://api-docs.deepseek.com/quick_start/pricing",
+   "checked": "2026-11-14"
+  },
+  "deepseek-flash-latest": {
+   "context_window": 1000000,
+   "max_tokens": 384000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "low",
+    "high",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "deepseek-pro-latest": {
+   "context_window": 1000000,
+   "max_tokens": 384000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "high",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "deepseek-v4-flash-0731": {
+   "context_window": 1000000,
+   "max_tokens": 384000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "deepseek-v4-flash-vision-exp": {
+   "context_window": 1000000,
+   "max_tokens": 384000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "low",
+    "high",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "deepseek-v4-pro": {
+   "context_window": 1000000,
+   "max_tokens": 384000,
+   "max_tokens_field": "max_tokens",
+   "efforts": [
+    "high",
+    "max"
+   ],
+   "source": "official:https://api-docs.deepseek.com/quick_start/pricing",
+   "checked": "2026-11-14"
+  },
+  "deepseek-v4-pro-0813": {
+   "context_window": 1048576,
+   "max_tokens": 384000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "deepseek-v4.1-flash": {
+   "context_window": 1048576,
+   "max_tokens": 384000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "deepseek-v4p1-flash": {
+   "context_window": 1000000,
+   "max_tokens": 384000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "low",
+    "high",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "devstral-2512": {
+   "context_window": 262144,
+   "max_tokens": 262144,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "devstral-latest": {
+   "context_window": 262144,
+   "max_tokens": 262144,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "devstral-medium-2507": {
+   "context_window": 128000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "devstral-medium-latest": {
+   "context_window": 262144,
+   "max_tokens": 262144,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "devstral-small-2505": {
+   "context_window": 128000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "devstral-small-2507": {
+   "context_window": 128000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gemini-2.5-computer-use-preview-10-2025": {
+   "context_window": 131072,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gemini-2.5-flash": {
+   "context_window": 1048576,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gemini-2.5-flash-lite": {
+   "context_window": 1048576,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gemini-2.5-pro": {
+   "context_window": 1048576,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gemini-3-flash-preview": {
+   "context_window": 1048576,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "minimal",
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gemini-3.1-flash-lite": {
+   "context_window": 1048576,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "minimal",
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gemini-3.1-flash-lite-image": {
+   "context_window": 65536,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "minimal",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gemini-3.1-flash-lite-preview": {
+   "context_window": 1048576,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "minimal",
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gemini-3.1-flash-live-preview": {
+   "context_window": 131072,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "minimal",
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gemini-3.1-pro-preview": {
+   "context_window": 1048576,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gemini-3.1-pro-preview-customtools": {
+   "context_window": 1048576,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gemini-3.5-flash": {
+   "context_window": 1048576,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "minimal",
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gemini-3.5-flash-lite": {
+   "context_window": 1048576,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "minimal",
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gemini-3.6-flash": {
+   "context_window": 1048576,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "minimal",
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gemini-3.7-flash": {
+   "context_window": 1048576,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gemini-3.8-flash": {
+   "context_window": 1048576,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gemini-flash-latest": {
+   "context_window": 1048576,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "minimal",
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gemini-flash-lite-latest": {
+   "context_window": 1048576,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "minimal",
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gemma-3-12b-it": {
+   "context_window": 131072,
+   "max_tokens": 16384,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gemma-3-4b-it": {
+   "context_window": 131072,
+   "max_tokens": 16384,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gemma-4-26b-a4b-it": {
+   "context_window": 262144,
+   "max_tokens": 32768,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "minimal",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gemma-4-31b-it": {
+   "context_window": 262144,
+   "max_tokens": 32768,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "minimal",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "glm-4.6v": {
+   "context_window": 128000,
+   "max_tokens": 32768,
+   "max_tokens_field": "max_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "glm-4.7": {
+   "context_window": 204800,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "glm-5": {
+   "context_window": 202800,
+   "max_tokens": 202800,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "glm-5-turbo": {
+   "context_window": 200000,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "glm-5.1": {
+   "context_window": 202800,
+   "max_tokens": 202800,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "glm-5.2": {
+   "context_window": 1000000,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_tokens",
+   "efforts": [
+    "none",
+    "high",
+    "max"
+   ],
+   "source": "official:https://docs.bigmodel.cn/cn/guide/start/model-overview",
+   "checked": "2026-11-14"
+  },
+  "glm-5.2-fast": {
+   "context_window": 1048576,
+   "max_tokens": 262144,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "high",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "glm-5.2-highspeed": {
+   "context_window": 1000000,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_tokens",
+   "efforts": [
+    "none",
+    "high",
+    "max"
+   ],
+   "source": "official:https://docs.bigmodel.cn/cn/guide/start/model-overview",
+   "checked": "2026-11-14"
+  },
+  "glm-5.3": {
+   "context_window": 1000000,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_tokens",
+   "efforts": [
+    "low",
+    "high",
+    "max"
+   ],
+   "source": "official:https://docs.bigmodel.cn/cn/guide/start/model-overview",
+   "checked": "2026-11-14"
+  },
+  "glm-5.3-fast": {
+   "context_window": 1048576,
+   "max_tokens": 262144,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "low",
+    "high",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "glm-5.3-flash": {
+   "context_window": 1000000,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_tokens",
+   "efforts": [
+    "low",
+    "high",
+    "max"
+   ],
+   "source": "official:https://docs.bigmodel.cn/cn/guide/start/model-overview",
+   "checked": "2026-11-14"
+  },
+  "glm-5.3-highspeed": {
+   "context_window": 1000000,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_tokens",
+   "efforts": [
+    "low",
+    "high",
+    "max"
+   ],
+   "source": "official:https://docs.bigmodel.cn/cn/guide/start/model-overview",
+   "checked": "2026-11-14"
+  },
+  "glm-5p2": {
+   "context_window": 1048575,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "high",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "glm-5p2-fast": {
+   "context_window": 1048575,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "high",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "glm-5p3": {
+   "context_window": 1048573,
+   "max_tokens": 262144,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "high",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "glm-5p3-fast": {
+   "context_window": 1048572,
+   "max_tokens": 262144,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "high",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "glm-5p3-flash": {
+   "context_window": 1048573,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "high",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "glm-fast-latest": {
+   "context_window": 1048572,
+   "max_tokens": 262144,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "high",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "glm-flash-latest": {
+   "context_window": 1048573,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "high",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "glm-latest": {
+   "context_window": 1048573,
+   "max_tokens": 262144,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "high",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-4": {
+   "context_window": 8192,
+   "max_tokens": 8192,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-4-turbo": {
+   "context_window": 128000,
+   "max_tokens": 4096,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-4.1": {
+   "context_window": 1047576,
+   "max_tokens": 32768,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-4.1-mini": {
+   "context_window": 1047576,
+   "max_tokens": 32768,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-4.1-nano": {
+   "context_window": 1047576,
+   "max_tokens": 32768,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-4o": {
+   "context_window": 128000,
+   "max_tokens": 16384,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-4o-2024-05-13": {
+   "context_window": 128000,
+   "max_tokens": 4096,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-4o-2024-08-06": {
+   "context_window": 128000,
+   "max_tokens": 16384,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-4o-2024-11-20": {
+   "context_window": 128000,
+   "max_tokens": 16384,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-4o-mini": {
+   "context_window": 128000,
+   "max_tokens": 16384,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-5": {
+   "context_window": 400000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "minimal",
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-5-chat-latest": {
+   "context_window": 128000,
+   "max_tokens": 16384,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-5-mini": {
+   "context_window": 400000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "minimal",
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-5-nano": {
+   "context_window": 400000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "minimal",
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-5-pro": {
+   "context_window": 400000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-5.1": {
+   "context_window": 400000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-5.2": {
+   "context_window": 400000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "low",
+    "medium",
+    "high",
+    "xhigh"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-5.2-chat-latest": {
+   "context_window": 128000,
+   "max_tokens": 16384,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "medium",
+    "xhigh"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-5.2-pro": {
+   "context_window": 400000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "medium",
+    "high",
+    "xhigh"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-5.3-chat-latest": {
+   "context_window": 128000,
+   "max_tokens": 16384,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-5.3-codex": {
+   "context_window": 400000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "low",
+    "medium",
+    "high",
+    "xhigh"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-5.3-codex-spark": {
+   "context_window": 128000,
+   "max_tokens": 32000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "medium",
+    "high",
+    "xhigh"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-5.4": {
+   "context_window": 272000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "low",
+    "medium",
+    "high",
+    "xhigh"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-5.4-mini": {
+   "context_window": 400000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "low",
+    "medium",
+    "high",
+    "xhigh"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-5.4-nano": {
+   "context_window": 400000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "low",
+    "medium",
+    "high",
+    "xhigh"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-5.4-pro": {
+   "context_window": 1050000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "medium",
+    "high",
+    "xhigh"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-5.5": {
+   "context_window": 272000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "low",
+    "medium",
+    "high",
+    "xhigh"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-5.5-pro": {
+   "context_window": 1050000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "medium",
+    "high",
+    "xhigh"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-5.6-luna": {
+   "context_window": 272000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-5.6-sol": {
+   "context_window": 272000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-5.6-terra": {
+   "context_window": 272000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-6-astra": {
+   "context_window": 272000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-6-luna": {
+   "context_window": 272000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-6-sol": {
+   "context_window": 272000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-oss-120b": {
+   "context_window": 131072,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-oss-20b": {
+   "context_window": 131072,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-oss-safeguard-20b": {
+   "context_window": 131072,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "gpt-realtime-2.1": {
+   "context_window": 128000,
+   "max_tokens": 32000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "minimal",
+    "low",
+    "medium",
+    "high",
+    "xhigh"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "grok-4.3": {
+   "context_window": 1000000,
+   "max_tokens": 30000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "grok-4.5": {
+   "context_window": 500000,
+   "max_tokens": 500000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "grok-4.6": {
+   "context_window": 500000,
+   "max_tokens": 500000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "medium",
+    "high",
+    "xhigh"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "grok-4.7": {
+   "context_window": 500000,
+   "max_tokens": 500000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "medium",
+    "high",
+    "xhigh"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "inkling": {
+   "context_window": 524288,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "inkling-small": {
+   "context_window": 1048576,
+   "max_tokens": 32768,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "minimal",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "k3": {
+   "context_window": 1048576,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_tokens",
+   "efforts": [
+    "low",
+    "high",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "k3-256k": {
+   "context_window": 262144,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_tokens",
+   "efforts": [
+    "low",
+    "high",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "kimi-fast-latest": {
+   "context_window": 1048576,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "low",
+    "medium",
+    "high",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "kimi-for-coding": {
+   "context_window": 1048576,
+   "max_tokens": 32768,
+   "max_tokens_field": "max_tokens",
+   "efforts": [
+    "low",
+    "high",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "kimi-for-coding-highspeed": {
+   "context_window": 262144,
+   "max_tokens": 32768,
+   "max_tokens_field": "max_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "kimi-k2.5": {
+   "context_window": 262000,
+   "max_tokens": 262000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "kimi-k2.6": {
+   "context_window": 262144,
+   "max_tokens": 262144,
+   "max_tokens_field": "max_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "kimi-k2.7-code": {
+   "context_window": 262144,
+   "max_tokens": 262144,
+   "max_tokens_field": "max_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "kimi-k2.7-code-highspeed": {
+   "context_window": 262144,
+   "max_tokens": 262144,
+   "max_tokens_field": "max_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "kimi-k2p6": {
+   "context_window": 262000,
+   "max_tokens": 262000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "kimi-k2p7-code": {
+   "context_window": 262000,
+   "max_tokens": 262000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "kimi-k3": {
+   "context_window": 1048576,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_tokens",
+   "efforts": [
+    "low",
+    "high",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "kimi-k3-fast": {
+   "context_window": 1048576,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "high",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "kimi-latest": {
+   "context_window": 1048576,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "low",
+    "medium",
+    "high",
+    "max"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "labs-devstral-small-2512": {
+   "context_window": 256000,
+   "max_tokens": 256000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "laguna-xs-2.1": {
+   "context_window": 262144,
+   "max_tokens": 16384,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "llama-3.1-8b-instant": {
+   "context_window": 131072,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "llama-3.1-nemotron-70b-instruct": {
+   "context_window": 128000,
+   "max_tokens": 8192,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "llama-3.1-nemotron-ultra-253b-v1": {
+   "context_window": 128000,
+   "max_tokens": 16384,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "llama-3.2-11b-vision-instruct": {
+   "context_window": 128000,
+   "max_tokens": 4096,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "llama-3.2-90b-vision-instruct": {
+   "context_window": 128000,
+   "max_tokens": 8192,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "llama-3.3-70b-instruct-turbo": {
+   "context_window": 131072,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "llama-3.3-70b-versatile": {
+   "context_window": 131072,
+   "max_tokens": 32768,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "magistral-medium-latest": {
+   "context_window": 128000,
+   "max_tokens": 16384,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "magistral-small": {
+   "context_window": 128000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "mimo-v2.5": {
+   "context_window": 1048576,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "mimo-v2.5-pro": {
+   "context_window": 1048576,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "mimo-v2.5-pro-ultraspeed": {
+   "context_window": 1048576,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "mimo-v2.6-flash": {
+   "context_window": 1048576,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "mimo-v2.6-pro": {
+   "context_window": 1048576,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "mimo-v2.6-pro-ultraspeed": {
+   "context_window": 1048576,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "minimax-latest": {
+   "context_window": 512000,
+   "max_tokens": 512000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "minimax-m2.7": {
+   "context_window": 204800,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "minimax-m2.7-highspeed": {
+   "context_window": 204800,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "minimax-m2p7": {
+   "context_window": 196608,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "minimax-m3": {
+   "context_window": 1048576,
+   "max_tokens": 512000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "ministral-3b-latest": {
+   "context_window": 128000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "ministral-8b-latest": {
+   "context_window": 128000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "mistral-7b-instruct-v0.3": {
+   "context_window": 65536,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "mistral-large-2411": {
+   "context_window": 131072,
+   "max_tokens": 16384,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "mistral-large-2512": {
+   "context_window": 262144,
+   "max_tokens": 262144,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "mistral-large-latest": {
+   "context_window": 262144,
+   "max_tokens": 262144,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "mistral-medium-2505": {
+   "context_window": 131072,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "mistral-medium-2508": {
+   "context_window": 262144,
+   "max_tokens": 262144,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "mistral-medium-2604": {
+   "context_window": 262144,
+   "max_tokens": 262144,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "mistral-medium-3.5": {
+   "context_window": 262144,
+   "max_tokens": 262144,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "mistral-medium-latest": {
+   "context_window": 262144,
+   "max_tokens": 262144,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "mistral-nemo": {
+   "context_window": 128000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "mistral-small-2506": {
+   "context_window": 128000,
+   "max_tokens": 16384,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "mistral-small-2603": {
+   "context_window": 256000,
+   "max_tokens": 256000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "mistral-small-latest": {
+   "context_window": 256000,
+   "max_tokens": 256000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "muse-glimmer-30b": {
+   "context_window": 131072,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "medium",
+    "high",
+    "xhigh"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "nemotron-120b-a12b": {
+   "context_window": 202800,
+   "max_tokens": 202800,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "nemotron-3-nano-omni-30b-a3b-reasoning": {
+   "context_window": 256000,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "nemotron-3-super-120b-a12b": {
+   "context_window": 262144,
+   "max_tokens": 262144,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "nemotron-3-ultra-550b-a55b": {
+   "context_window": 512300,
+   "max_tokens": 512300,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "nemotron-3-ultra-nvfp4": {
+   "context_window": 262144,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "nemotron-3.5-lightning-30b-a3b": {
+   "context_window": 262144,
+   "max_tokens": 262144,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "nemotron-lightning-3p5-30b-a3b": {
+   "context_window": 262144,
+   "max_tokens": 262144,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "nvidia-nemotron-3-ultra-550b-a55b": {
+   "context_window": 202800,
+   "max_tokens": 202800,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "o1": {
+   "context_window": 200000,
+   "max_tokens": 100000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "o1-pro": {
+   "context_window": 200000,
+   "max_tokens": 100000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "o3": {
+   "context_window": 200000,
+   "max_tokens": 100000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "o3-mini": {
+   "context_window": 200000,
+   "max_tokens": 100000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "o3-pro": {
+   "context_window": 200000,
+   "max_tokens": 100000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "o4-mini": {
+   "context_window": 200000,
+   "max_tokens": 100000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "open-mistral-7b": {
+   "context_window": 8000,
+   "max_tokens": 8000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "open-mistral-nemo": {
+   "context_window": 128000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "open-mixtral-8x22b": {
+   "context_window": 64000,
+   "max_tokens": 64000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "open-mixtral-8x7b": {
+   "context_window": 32000,
+   "max_tokens": 32000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "pixtral-12b": {
+   "context_window": 128000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "pixtral-large-latest": {
+   "context_window": 128000,
+   "max_tokens": 128000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen-2.5-72b-instruct": {
+   "context_window": 32768,
+   "max_tokens": 16384,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen-2.5-7b-instruct": {
+   "context_window": 32768,
+   "max_tokens": 29491,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen-3.8-27b": {
+   "context_window": 65536,
+   "max_tokens": 32768,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen-max-latest": {
+   "context_window": 262144,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen-plus": {
+   "context_window": 1000000,
+   "max_tokens": 32768,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen-plus-2025-07-28": {
+   "context_window": 1000000,
+   "max_tokens": 32768,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen2.5-7b-instruct-turbo": {
+   "context_window": 32768,
+   "max_tokens": 32768,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3-14b": {
+   "context_window": 40960,
+   "max_tokens": 16384,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3-235b-a22b": {
+   "context_window": 131072,
+   "max_tokens": 8192,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3-235b-a22b-2507": {
+   "context_window": 262144,
+   "max_tokens": 235929,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3-235b-a22b-thinking-2507": {
+   "context_window": 131072,
+   "max_tokens": 117964,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3-30b-a3b": {
+   "context_window": 40960,
+   "max_tokens": 16384,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3-30b-a3b-instruct-2507": {
+   "context_window": 128000,
+   "max_tokens": 32000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3-30b-a3b-thinking-2507": {
+   "context_window": 81920,
+   "max_tokens": 32768,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3-32b": {
+   "context_window": 40960,
+   "max_tokens": 16384,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3-8b": {
+   "context_window": 131072,
+   "max_tokens": 8192,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3-coder": {
+   "context_window": 262144,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3-coder-30b-a3b-instruct": {
+   "context_window": 262144,
+   "max_tokens": 235929,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3-coder-flash": {
+   "context_window": 1000000,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3-coder-next": {
+   "context_window": 262144,
+   "max_tokens": 235929,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3-coder-plus": {
+   "context_window": 1000000,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3-max": {
+   "context_window": 262144,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3-max-thinking": {
+   "context_window": 262144,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3-next-80b-a3b-instruct": {
+   "context_window": 262144,
+   "max_tokens": 16384,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3-next-80b-a3b-thinking": {
+   "context_window": 262144,
+   "max_tokens": 235929,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3-vl-235b-a22b-instruct": {
+   "context_window": 131072,
+   "max_tokens": 32768,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3-vl-235b-a22b-thinking": {
+   "context_window": 131072,
+   "max_tokens": 32768,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3-vl-30b-a3b-instruct": {
+   "context_window": 131072,
+   "max_tokens": 32768,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3-vl-30b-a3b-thinking": {
+   "context_window": 131072,
+   "max_tokens": 32768,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3-vl-32b-instruct": {
+   "context_window": 131072,
+   "max_tokens": 32768,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3-vl-8b-instruct": {
+   "context_window": 131072,
+   "max_tokens": 32768,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3-vl-8b-thinking": {
+   "context_window": 131072,
+   "max_tokens": 32768,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3.5-122b-a10b": {
+   "context_window": 262144,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3.5-27b": {
+   "context_window": 262144,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3.5-35b-a3b": {
+   "context_window": 256000,
+   "max_tokens": 16384,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3.5-397b-a17b": {
+   "context_window": 262144,
+   "max_tokens": 235929,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3.5-9b": {
+   "context_window": 262144,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3.5-flash-02-23": {
+   "context_window": 1000000,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3.5-plus-02-15": {
+   "context_window": 1000000,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3.5-plus-20260420": {
+   "context_window": 1000000,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3.6-27b": {
+   "context_window": 131072,
+   "max_tokens": 16384,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3.6-35b-a3b": {
+   "context_window": 262144,
+   "max_tokens": 235929,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3.6-flash": {
+   "context_window": 1000000,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3.6-max-preview": {
+   "context_window": 262144,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3.6-plus": {
+   "context_window": 1000000,
+   "max_tokens": 500000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3.7-flash": {
+   "context_window": 1000000,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3.7-max": {
+   "context_window": 1000000,
+   "max_tokens": 500000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3.7-plus": {
+   "context_window": 1000000,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3.8-2.4t-a95b": {
+   "context_window": 1000000,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "medium",
+    "xhigh"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3.8-27b": {
+   "context_window": 131042,
+   "max_tokens": 16384,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3.8-27b:free": {
+   "context_window": 262144,
+   "max_tokens": 235929,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "low",
+    "medium",
+    "xhigh"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3.8-flash": {
+   "context_window": 1000000,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3.8-max-0902": {
+   "context_window": 1000000,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "minimal",
+    "low",
+    "medium",
+    "high",
+    "xhigh"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3.8-omni-flash": {
+   "context_window": 1000000,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3p7-plus": {
+   "context_window": 262144,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3p8-2p4t-a95b": {
+   "context_window": 262144,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "low",
+    "medium",
+    "xhigh"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "qwen3p8-max": {
+   "context_window": 262144,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "none",
+    "low",
+    "medium",
+    "xhigh"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "step-3.5-flash": {
+   "context_window": 262144,
+   "max_tokens": 65536,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "step-3.7-flash": {
+   "context_window": 256000,
+   "max_tokens": 230400,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [
+    "low",
+    "medium",
+    "high"
+   ],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "voxtral-small-latest": {
+   "context_window": 32000,
+   "max_tokens": 32000,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "zai-glm-5-2": {
+   "context_window": 1000000,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  },
+  "zai-glm-5-3": {
+   "context_window": 1000000,
+   "max_tokens": 131072,
+   "max_tokens_field": "max_completion_tokens",
+   "efforts": [],
+   "source": "pi-ai",
+   "checked": "2026-11-14"
+  }
+ },
+ "patterns": [
+  {
+   "match": "^deepseek-(chat|reasoner|v3|v4)",
+   "name": "DeepSeek 历史/兼容 id",
+   "preset": {
+    "context_window": 1000000,
+    "max_tokens": 384000,
+    "max_tokens_field": "max_tokens",
+    "efforts": [
+     "low",
+     "high",
+     "max"
+    ],
+    "source": "official:api-docs.deepseek.com",
+    "checked": "2026-11-14"
+   }
+  },
+  {
+   "match": "^glm-5(\\.[0-9]+)?(-|$)",
+   "name": "GLM-5 系列",
+   "preset": {
+    "context_window": 1000000,
+    "max_tokens": 131072,
+    "max_tokens_field": "max_tokens",
+    "efforts": [
+     "low",
+     "high",
+     "max"
+    ],
+    "source": "official:docs.bigmodel.cn",
+    "checked": "2026-11-14"
+   }
+  },
+  {
+   "match": "^glm-4\\.6",
+   "name": "GLM-4.6",
+   "preset": {
+    "context_window": 200000,
+    "max_tokens": 131072,
+    "max_tokens_field": "max_tokens",
+    "efforts": [],
+    "source": "official:docs.bigmodel.cn",
+    "checked": "2026-11-14"
+   }
+  },
+  {
+   "match": "^glm-4\\.5",
+   "name": "GLM-4.5",
+   "preset": {
+    "context_window": 128000,
+    "max_tokens": 98304,
+    "max_tokens_field": "max_tokens",
+    "efforts": [],
+    "source": "official:docs.bigmodel.cn",
+    "checked": "2026-11-14"
+   }
+  },
+  {
+   "match": "^kimi-k2",
+   "name": "Kimi K2 系列",
+   "preset": {
+    "context_window": 262144,
+    "max_tokens": 262144,
+    "max_tokens_field": "max_tokens",
+    "efforts": [],
+    "source": "pi-ai",
+    "checked": "2026-11-14"
+   }
+  },
+  {
+   "match": "^mimo-",
+   "name": "MiMo 系列",
+   "preset": {
+    "context_window": 1048576,
+    "max_tokens": 131072,
+    "max_tokens_field": "max_completion_tokens",
+    "efforts": [],
+    "source": "pi-ai",
+    "checked": "2026-11-14"
+   }
+  },
+  {
+   "match": "^minimax-m3",
+   "name": "MiniMax M3",
+   "preset": {
+    "context_window": 1048576,
+    "max_tokens": 512000,
+    "max_tokens_field": "max_completion_tokens",
+    "efforts": [],
+    "source": "pi-ai",
+    "checked": "2026-11-14"
+   }
+  },
+  {
+   "match": "^minimax-m2",
+   "name": "MiniMax M2 系列",
+   "preset": {
+    "context_window": 204800,
+    "max_tokens": 131072,
+    "max_tokens_field": "max_completion_tokens",
+    "efforts": [],
+    "source": "pi-ai",
+    "checked": "2026-11-14"
+   }
+  },
+  {
+   "match": "^claude-",
+   "name": "Claude（旧/快照 id）",
+   "preset": {
+    "context_window": 200000,
+    "max_tokens": 64000,
+    "max_tokens_field": "max_tokens",
+    "efforts": [],
+    "source": "pi-ai",
+    "checked": "2026-11-14"
+   }
+  },
+  {
+   "match": "^qwen",
+   "name": "Qwen 系列",
+   "preset": {
+    "context_window": 262144,
+    "max_tokens": 65536,
+    "max_tokens_field": "max_completion_tokens",
+    "efforts": [],
+    "source": "pi-ai",
+    "checked": "2026-11-14"
+   }
+  }
+ ],
+ "providers": {}
+}

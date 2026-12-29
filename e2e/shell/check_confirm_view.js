@@ -75,15 +75,23 @@ function check(name, pass, detail) {
     };
   }, selector);
   const mouseClick = async (selector) => {
-    const box = await probeBox(selector);
-    if (!box || !box.ok) {
-      console.log(`WARN mouseClick(${selector}) 未命中：${box ? box.hit : "element-gone"}`);
-      return false;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const box = await probeBox(selector);
+      if (box && box.ok) {
+        await sleep(120);   // 等 scrollIntoView / 最近一次投影渲染落定
+        const again = await probeBox(selector);
+        if (again && again.ok) {
+          await page.mouse.move(again.x, again.y);
+          await sleep(60);
+          await page.mouse.click(again.x, again.y);
+          return true;
+        }
+      }
+      await sleep(200);
     }
-    await page.mouse.move(box.x, box.y);
-    await sleep(60);
-    await page.mouse.click(box.x, box.y);
-    return true;
+    const box = await probeBox(selector);
+    console.log(`WARN mouseClick(${selector}) 未命中：${box ? box.hit : "element-gone"}`);
+    return false;
   };
   const textOf = (sel) => page.evaluate((s) =>
     document.querySelector(s)?.textContent?.trim() || "", sel);
@@ -304,24 +312,35 @@ function check(name, pass, detail) {
     JSON.stringify({ all, none, all2 }));
 
   await pressAlt("n");
-  const rejectFocus = await activeSt();
-  const stillPending = await visible('[data-st="confirm:V-1"]');
-  check("T-4 Alt+N 空原因 → 聚焦批量原因框且未提交",
-    rejectFocus === "confirm-batch-reason" && stillPending === true,
-    JSON.stringify({ rejectFocus, stillPending }));
-
-  const reasonClicked = await mouseClick("#confirm-batch-reason");
-  await page.type("#confirm-batch-reason", "批量拒绝演示");
-  await pressAlt("n");
-  const rejected = await waitFor(async () =>
+  const rejectedEmpty = await waitFor(async () =>
     await visible('[data-st="confirm-resolved:V-1"]')
       && await visible('[data-st="confirm-resolved:V-2"]')
       && !(await visible('[data-st="confirm:V-1"]')), 8000);
-  const resolvedText = await textOf('[data-st="confirm-resolved:V-1"]');
-  check("T-4 填原因后 Alt+N 拒绝已选（两卡已决 + 原因回显）",
-    reasonClicked && rejected && resolvedText.includes("已驳回")
-      && resolvedText.includes("批量拒绝演示"),
-    JSON.stringify({ reasonClicked, rejected, resolvedText }));
+  const resolvedEmpty = await textOf('[data-st="confirm-resolved:V-1"]');
+  check("T-4 空原因批量拒绝成功（原因可选）",
+    rejectedEmpty && resolvedEmpty.includes("已驳回")
+      && !resolvedEmpty.includes("批量拒绝演示"),
+    JSON.stringify({ rejectedEmpty, resolvedEmpty }));
+
+  // 单卡：批准立即收束；空原因拒绝成功
+  const approveRun = await submitTask("确认文案演示");
+  const approveSeen = await waitFor(async () =>
+    await visible('[data-st="confirm:V-1"]'), 15000);
+  const approved = await mouseClick('[data-st="confirm-approve:V-1"]');
+  const v1Gone = await waitFor(async () =>
+    !(await visible('[data-st="confirm:V-1"]')), 8000);
+  const v2Still = await visible('[data-st="confirm:V-2"]');
+  check("单卡批准：V-1 立即收束，V-2 仍待确认",
+    approveRun && approveSeen && approved && v1Gone && v2Still,
+    JSON.stringify({ approveRun, approveSeen, approved, v1Gone, v2Still }));
+
+  const rejectedV2 = await mouseClick('[data-st="confirm-reject:V-2"]');
+  const v2Resolved = await waitFor(async () =>
+    await visible('[data-st="confirm-resolved:V-2"]')
+      && !(await visible('[data-st="confirm:V-2"]')), 8000);
+  check("单卡空原因拒绝成功（V-2）",
+    rejectedV2 && v2Resolved,
+    JSON.stringify({ rejectedV2, v2Resolved }));
 
   // —— T-2：解决后再现（隐藏态新挂起 → 可再通知） ——
   const nBefore = await notifiedCount();

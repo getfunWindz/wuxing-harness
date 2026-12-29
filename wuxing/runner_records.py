@@ -26,7 +26,9 @@ class RunnerRecordsMixin:
         # 模型无正文 → 若追加空 content，Moonshot 严格拒（400 "must not be empty"）；
         # 工具结果仍是完整信号（引擎不回声 tool_calls 结构）。
         if str(llm_text or "").strip():
-            self._messages.append({"role": "user", "content": llm_text})
+            message = {"role": "user", "content": llm_text}
+            self._messages.append(message)
+            self._append_t1_delta(unit_id, message, "assistant_text")
         if tool_msgs:
             from wuxing.context import compress_tool_results
             # PE-1：工具结果边界标记（注入防护——不可信内容与指令区分离 + source 溯源）
@@ -64,12 +66,22 @@ class RunnerRecordsMixin:
                 tool_limits=getattr(self.cfg, "context_tool_limits", None),
                 on_truncate=self._make_truncate_dumper(unit_id))
             self._messages.append(compressed[0])
+            self._append_t1_delta(unit_id, compressed[0], "tool_result")
             # O2-2 P2：旧快照替换（投影层 keep-latest；存档 delta 零改写）
             from wuxing.snapshot_supersede import supersede_old_snapshots
             _superseded = supersede_old_snapshots(self._messages)
             if _superseded and self.trace is not None:
                 self.trace.log("snapshot_superseded", unit_id, "",
                                replaced=_superseded)
+
+    def _append_t1_delta(self, unit_id: str, message: dict,
+                         kind: str) -> None:
+        """A3：记录本单元实际发送的原始消息（T1 delta；内部键不进入 provider）。"""
+        delta = getattr(self, "_t1_delta", None)
+        if delta is None:
+            return
+        delta.append({**message, "_unit_id": str(unit_id or ""),
+                      "_t1_kind": str(kind or "")})
 
     def _make_truncate_dumper(self, unit_id: str):
         """G6：截断全文落盘回调（压缩前全文 → .wuxing/truncated；失败不阻断）。"""
@@ -322,7 +334,8 @@ class RunnerRecordsMixin:
             except Exception as exc:
                 logger.debug("取消单元 trace 记录失败（观测不阻断）：%s", exc)
         return UnitResult(unit_id=unit_id, domain_id=domain_id,
-                          status="cancelled", error="cancelled by user")
+                          status="cancelled", error="cancelled by user",
+                          t1_delta=list(getattr(self, "_t1_delta", [])))
 
     def _exit_failure(self) -> tuple[str, str]:
         """S1-B：失败收尾的（分类，人话文案）——机械合成，零 LLM 成本。
@@ -334,6 +347,10 @@ class RunnerRecordsMixin:
             return "stalled", (
                 f"stalled: 无进展早停（轮 {getattr(self, '_rounds', 0)}/"
                 f"{getattr(self, '_unit_budget', 0)}，物证 {n} 件）")[:200]
+        if "acceptance" in (getattr(self, "_fail_reason", "") or ""):
+            return "contract", (
+                f"contract: 验收判据未满足（轮 {getattr(self, '_rounds', 0)}/"
+                f"{getattr(self, '_unit_budget', 0)}，连续无新证据早停）")[:200]
         if getattr(self, "_run_attempted", False) \
                 and not getattr(self, "_run_ok", False):
             n = len(getattr(self, "_deliverables", None) or [])
@@ -351,7 +368,8 @@ class RunnerRecordsMixin:
         error = f"provider: {type(exc).__name__}: {str(exc)[:200]}"
         res = UnitResult(unit_id=unit_id, domain_id=domain_id, status="failed",
                          artifacts=artifacts, logs=logs, error=error,
-                         failure_class="provider")
+                         failure_class="provider",
+                         t1_delta=list(getattr(self, "_t1_delta", [])))
         # L1-1：provider 失败也留 trace 尾（评测原料——失败样本）
         if self.trace is not None:
             self.trace.log("unit_done", unit_id, domain_id, status="failed",
@@ -375,6 +393,12 @@ class RunnerRecordsMixin:
         if success:
             from wuxing.llm.brain import classify_tier
             tier = classify_tier(True, getattr(self, "_cur_params", {}).get("granularity"))
+            gate = getattr(self, "brain_gate", None)
+            if gate is not None:
+                # P2-C：成功先 deferred——任务目标门通过后才写 success
+                gate.defer(key=key, domain=domain_id, model=llm.name(),
+                           spec=spec, tier=tier)
+                return
             self.brain_memory.record(key=key, domain=domain_id, model=llm.name(),
                                      success=True, spec=spec, tier=tier)
             return

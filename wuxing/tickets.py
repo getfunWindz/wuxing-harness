@@ -228,6 +228,33 @@ def ready_ids(workdir) -> list[str]:
     return out
 
 
+def claim_mismatches(workdir, ids, owner) -> list[dict]:
+    """账本 tickets 与当前 claim 表的交叉校验（只读；终态票据豁免）。
+
+    返回 ``[{id, expected, actual, reason}]``；reason ∈
+    ``unknown`` / ``unclaimed`` / ``claimed_by_other``。空列表=一致。
+    """
+    by = str(owner or "").strip()
+    all_t = {str(t.get("id")): t for t in load(workdir)}
+    out: list[dict] = []
+    for tid in [str(i) for i in (ids or []) if str(i)]:
+        t = all_t.get(tid)
+        if t is None:
+            out.append({"id": tid, "expected": by, "actual": "",
+                        "reason": "unknown"})
+            continue
+        if str(t.get("status") or "") in _TERMINAL:
+            continue
+        holder = str(t.get("claimed_by") or "")
+        if not holder:
+            out.append({"id": tid, "expected": by, "actual": "",
+                        "reason": "unclaimed"})
+        elif holder != by:
+            out.append({"id": tid, "expected": by, "actual": holder,
+                        "reason": "claimed_by_other"})
+    return out
+
+
 def claims(workdir) -> list[dict]:
     """活动认领视图（G8）：``[{id, by, at, age_s}]``。"""
     now = time.time()

@@ -14,7 +14,8 @@ _KV_RE = re.compile(r"(\w+)=(\S+)")
 MAX_PARALLEL_TOOLS = 10
 
 # M1-4：无副作用工具集（组内并发执行——read 突发并发化；其余保序串行）
-_NO_SIDE_EFFECT = {"read_file", "read_dependency", "load_skill"}
+_NO_SIDE_EFFECT = {"read_file", "read_dependency", "load_skill",
+                   "search_skills"}
 
 # E2-5（L5）：整表替换型工具——保序调用（同批多次调用按模型顺序应用），强制串行
 # E2-5（A10）：ask_user 挂起语义——不参与并行只读批（同批独占，Q7）

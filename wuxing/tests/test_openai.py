@@ -419,3 +419,59 @@ def test_responses_chat_stream_falls_back_when_post_rejects_stream_kwarg():
     out = p.chat_stream([{"role": "user", "content": "x"}])
     assert out == "no-stream-ok"
     assert calls["n"] == 1
+
+
+def test_chat_omits_temperature_by_default():
+    """2026-11-14 预设：默认不发送温度（pi/DSH 口径，厂商默认生效）。"""
+    calls = {}
+
+    class Http:
+        def post(self, url, **kw):
+            calls["body"] = kw["json"]
+            return FakeResp({"choices": [{"message": {"content": "ok"}}]})
+
+    p = OpenAIChatProvider(api_key="k", _http=Http())
+    assert p.chat([{"role": "user", "content": "x"}]) == "ok"
+    assert "temperature" not in calls["body"]
+
+
+def test_chat_explicit_zero_still_sent():
+    calls = {}
+
+    class Http:
+        def post(self, url, **kw):
+            calls["body"] = kw["json"]
+            return FakeResp({"choices": [{"message": {"content": "ok"}}]})
+
+    p = OpenAIChatProvider(api_key="k", _http=Http(), temperature=0.0)
+    assert p.chat([{"role": "user", "content": "x"}]) == "ok"
+    assert calls["body"]["temperature"] == 0.0
+
+
+def test_chat_max_completion_tokens_field():
+    calls = {}
+
+    class Http:
+        def post(self, url, **kw):
+            calls["body"] = kw["json"]
+            return FakeResp({"choices": [{"message": {"content": "ok"}}]})
+
+    p = OpenAIChatProvider(api_key="k", _http=Http(), max_tokens=2048,
+                           max_tokens_field="max_completion_tokens")
+    assert p.chat([{"role": "user", "content": "x"}]) == "ok"
+    assert calls["body"]["max_completion_tokens"] == 2048
+    assert "max_tokens" not in calls["body"]
+
+
+def test_responses_omits_temperature_by_default():
+    calls = {}
+
+    class Http:
+        def post(self, url, **kw):
+            calls["body"] = kw["json"]
+            return FakeResp({"output": [{"content": [
+                {"type": "output_text", "text": "ok"}]}]})
+
+    p = OpenAIResponsesProvider(api_key="k", _http=Http())
+    assert p.chat([{"role": "user", "content": "x"}]) == "ok"
+    assert "temperature" not in calls["body"]

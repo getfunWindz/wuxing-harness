@@ -23,6 +23,8 @@ python e2e/shell/run_all.py --list         # 套件清单
 python e2e/shell/run_all.py --only u5      # 单套件
 ```
 
+采集日志（C5 基线）：全量运行会把输出 tee 到 `real_test/logs/e2e-<ts>.log`（gitignored，保留 20 份），末尾打印 `E2E_STATUS=PASS|FAIL`；`python -m scripts.workflow_check --record-baseline` 据此记录 e2e 基线。
+
 单套件直跑（调试用）：
 
 ```bash

@@ -26,11 +26,11 @@ def test_auto_next_plan_takes_priority():
 # ---------- Task 2: 画像剧本 ----------
 
 def test_profiles_present_and_shaped():
-    """四基础画像 + 四通用画像（2026-09-11 扩展）：novice/expert/beginner/
-    precise + writer/analyst/planner/scripter。"""
+    """四基础画像 + 四通用画像（2026-09-11）+ 两项 L2 自然样本（2026-11-17）。"""
     from wuxing.real_test import PROFILES
     assert set(PROFILES) == {"novice", "expert", "beginner", "precise",
-                             "writer", "analyst", "planner", "scripter"}
+                             "writer", "analyst", "planner", "scripter",
+                             "natural_repo", "natural_mixed"}
     nov = PROFILES["novice"]["turns"]
     assert len(nov) == 9
     assert sum(1 for t in nov if t["kind"] == "auto") == 3   # 第 5/6/7 轮

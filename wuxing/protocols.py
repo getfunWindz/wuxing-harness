@@ -64,6 +64,11 @@ class UnitResult:
                                  # 单元完成但验收未过 → 任务状态不得 done（机制裁决）
     failure_class: str = ""     # S1：失败分类 ""｜"provider"｜"budget"｜"stalled"
     pending_question: dict = field(default_factory=dict)  # E2-5（A10）：待答问题（挂起时登记）
+    # A3（2026-11-22）：T1 最终 attempt 的原始消息（不含 lineage；内部 `_` 键）
+    t1_delta: list = field(default_factory=list)
+    # C2（2026-11-22）：precheck 门/终态权威（由 fragment 复制）
+    precheck: bool = False
+    terminal: bool = False
 
 @dataclass
 class TaskResult:
@@ -75,6 +80,7 @@ class TaskResult:
     status: str                  # "done"|"partial"|"failed"|"pending"
     report: str = ""
     metrics: dict = field(default_factory=dict)  # P1 T4：任务级缓存/成本指标
+    goal_verified: bool = False  # P2-C：目标终态验收是否通过（学习循环闸）
 
 class LlmProvider(ABC):
     """LLM 提供方（Q7：配置化路由 + 可选智脑；本 P 只用 Mock）。

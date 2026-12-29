@@ -136,6 +136,7 @@ def ab_compare_real(n_tasks: int = 20, llm_spec="deepseek:deepseek-chat",
                  workdir=off_wd, auto_confirm=True)
     report["brain_off"] = _run_side(off, texts, "off")
     # 形状化公平共享：off 的 shape_cache → on（DAG 完全一致，on 侧零形状化调用）
+    # 4B-2：mock 形状不落盘（防污染），此时从 off 的内存快照注入
     on_wd = base / "brain_on"
     src = off_wd / "shape_cache.json"
     if src.exists():
@@ -147,6 +148,9 @@ def ab_compare_real(n_tasks: int = 20, llm_spec="deepseek:deepseek-chat",
                                  use_real_shape=use_real_shape,
                                  skill_evolution_enabled=False),
                 workdir=on_wd, auto_confirm=True)
+    if not src.exists():
+        for key, value in off.shape_cache.entries().items():
+            on.shape_cache.put(key, value, persist=False)
     report["brain_on"] = _run_side(on, texts, "on")
 
     report["task_list"] = texts[:3]   # 抽样前 3 任务文本（审计/复现用）

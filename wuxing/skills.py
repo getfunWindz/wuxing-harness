@@ -181,17 +181,118 @@ class SkillRegistry:
         }
 
     def get_detail(self, name: str) -> dict | None:
-        """渐进披露第二层：SKILL.md 全文 + scripts 清单；不存在返回 None。"""
+        """渐进披露第二层：SKILL.md 全文 + scripts 清单 + 技能目录/附属文件。
+
+        P2-A A1（2026-12-11）：披露 path 与 references/assets/templates/examples
+        清单——让模型能定位技能目录并读取附属文件（不再靠猜路径）。
+        """
         info = self.index().get(name)
         if info is None:
             return None
+        skill_dir = pathlib.Path(info["path"])
         try:
-            content = (pathlib.Path(info["path"]) / "SKILL.md").read_text(
-                encoding="utf-8")
+            content = (skill_dir / "SKILL.md").read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             # SKILL.md 读不到/解码失败 → None（技能内容缺失降级）
             return None
-        return {"name": name, "content": content, "scripts": info["scripts"]}
+        return {"name": name, "content": content,
+                "scripts": info["scripts"], "path": str(skill_dir),
+                "aux": _list_aux_files(skill_dir)}
+
+
+_AUX_DIRS = ("references", "assets", "templates", "examples")
+_AUX_MAX_FILES = 50
+
+
+def _list_aux_files(skill_dir: pathlib.Path) -> dict:
+    """技能附属目录清单（相对技能目录的 posix 路径；每目录上限 50）。"""
+    out: dict = {}
+    for sub in _AUX_DIRS:
+        d = skill_dir / sub
+        if not d.is_dir():
+            continue
+        files: list[str] = []
+        try:
+            for p in sorted(d.rglob("*")):
+                if not p.is_file():
+                    continue
+                try:
+                    files.append(p.relative_to(skill_dir).as_posix())
+                except ValueError:
+                    continue
+                if len(files) >= _AUX_MAX_FILES:
+                    break
+        except OSError:
+            continue
+        if files:
+            out[sub] = files
+    return out
+
+
+def _search_tokens(text: str) -> set:
+    """检索词元（jieba 分词；失败回退空白切分）。"""
+    try:
+        import jieba
+        parts = jieba.lcut(str(text or "").lower())
+    except Exception:
+        parts = str(text or "").lower().split()
+    return {str(p).strip() for p in parts
+            if str(p).strip() and any(ch.isalnum() for ch in str(p))}
+
+
+def search_skills(registry, query: str, *, limit: int = 5,
+                  disabled=()) -> list[dict]:
+    """本地技能检索（P2-A A2）：name×3 / description×2 / 正文×1 + 子串加分。
+
+    过滤停用与 model_invocable=false；只返回 name/description/score，
+    不返回正文（正文走 load_skill）。空 query → 启用技能按名列出。
+    """
+    try:
+        idx = registry.index() or {}
+    except Exception:
+        idx = {}
+    skip = {str(x) for x in (disabled or ())}
+    try:
+        lim = max(1, min(int(limit or 5), 10))
+    except (TypeError, ValueError):
+        lim = 5
+    q = _search_tokens(query)
+    ql = str(query or "").strip().lower()
+    rows: list[dict] = []
+    for name, info in idx.items():
+        if name in skip:
+            continue
+        info = info or {}
+        if info.get("model_invocable", True) is False:
+            continue
+        desc = str(info.get("description") or "")
+        if not q and not ql:
+            rows.append({"name": name, "description": desc, "score": 0.0})
+            continue
+        body = ""
+        try:
+            body = (pathlib.Path(info["path"]) / "SKILL.md").read_text(
+                encoding="utf-8")[:50000]
+        except Exception:
+            body = ""
+        score = (3 * len(q & _search_tokens(name))
+                 + 2 * len(q & _search_tokens(desc))
+                 + len(q & _search_tokens(body)))
+        if ql:
+            low_name = name.lower()
+            low_desc = desc.lower()
+            low_body = body.lower()
+            if ql in low_name:
+                score += 5
+            if ql in low_desc:
+                score += 3
+            if ql in low_body:
+                score += 1
+        if score > 0:
+            rows.append({"name": name, "description": desc,
+                         "score": float(score)})
+    rows.sort(key=lambda r: (-r["score"], r["name"]))
+    return rows[:lim]
 
 
 def _parse_frontmatter(text: str) -> dict | None:
@@ -319,17 +420,13 @@ class SkillRadarClient:
             return []
 
 
-def install_skill(user_dir: pathlib.Path, name: str, description: str,
-                  sk_md: str, scripts: dict | None = None) -> pathlib.Path:
-    """安装技能到用户级目录（SKILL.md + scripts/）——立即进入注册表可见。
+def validate_install_inputs(name: str, sk_md: str) -> dict:
+    """安装前校验（纯检查，不写盘）；非法 → ValueError。返回解析后的 frontmatter。
 
-    调用方（find-skill 流程）负责用户确认（人工介入哲学——安装影响后续所有任务）。
-    E2-1 契约：名称须 kebab-case；SKILL.md 须含合法 frontmatter 且 name 一致；
-    非法输入 loud 失败（不静默写坏文件）。
+    P2-A A4（2026-12-24）：供 `install_skill` 工具预检与 `install_skill` 写盘共用。
     """
     if not name or not sk_md:
         raise ValueError("install_skill: name 与 SKILL.md 内容必填")
-    # 安全修复（2026-09-11 审查）：技能名不得逃逸用户技能目录（路径遍历）
     name = str(name).strip()
     if name in (".", "..") or "/" in name or "\\" in name:
         raise ValueError(
@@ -347,6 +444,19 @@ def install_skill(user_dir: pathlib.Path, name: str, description: str,
         raise ValueError(
             "install_skill: frontmatter name 与安装参数不一致"
             f"（{str(fm.get('name', '')).strip()!r} != {name!r}）")
+    return fm
+
+
+def install_skill(user_dir: pathlib.Path, name: str, description: str,
+                  sk_md: str, scripts: dict | None = None) -> pathlib.Path:
+    """安装技能到用户级目录（SKILL.md + scripts/）——立即进入注册表可见。
+
+    调用方（find-skill 流程）负责用户确认（人工介入哲学——安装影响后续所有任务）。
+    E2-1 契约：名称须 kebab-case；SKILL.md 须含合法 frontmatter 且 name 一致；
+    非法输入 loud 失败（不静默写坏文件）。
+    """
+    validate_install_inputs(name, sk_md)
+    name = str(name).strip()
     target = pathlib.Path(user_dir) / name
     target.mkdir(parents=True, exist_ok=True)
     (target / "SKILL.md").write_text(sk_md, encoding="utf-8")

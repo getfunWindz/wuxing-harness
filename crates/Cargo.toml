@@ -1,0 +1,3 @@
+[workspace]
+members = ["wuxing-contracts", "wuxing-tools", "wuxing-ext", "wuxing-ext-sdk", "wuxing-llm", "wuxing-runner"]
+resolver = "2"

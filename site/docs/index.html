@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文档 · 无形灵感分享</title>
+<meta name="description" content="无形灵感分享文档索引：WUXING 远程接入、令牌纪律、故障排查；本文档为自建自用说明。">
+<meta name="theme-color" content="#1f5f4b">
+<link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+<header class="site">
+  <div class="wrap">
+    <span class="brand">无形灵感分享<small>WUXING</small></span>
+    <nav><a href="../">首页</a><a href="../downloads/">下载</a><a href="remote-access.html">远程接入</a></nav>
+  </div>
+</header>
+<main class="wrap">
+  <h1>文档</h1>
+  <p class="lede">先读接入，再挑通路；令牌纪律是硬约束，任何通路都不豁免。以下文档是 WUXING 自建自用说明，本站不提供公共接入服务。</p>
+
+  <div class="grid">
+    <div class="card">
+      <h3><a href="remote-access.html">远程接入指南</a></h3>
+      <p>LAN / Tailscale / Cloudflare Tunnel / frp 的选型与配置要点（自建自用，中文精简版）。</p>
+    </div>
+    <div class="card">
+      <h3><a href="REMOTE_ACCESS.md">接入指南全文</a></h3>
+      <p>随版本发布的完整接入文档（Markdown），含逐步配置、故障排查与已知限制。</p>
+    </div>
+    <div class="card">
+      <h3>安全与令牌纪律</h3>
+      <p>令牌只放环境变量或凭据存储；不写仓库、不进日志、不贴聊天记录；泄露即吊销重签。</p>
+    </div>
+  </div>
+
+  <h2>关键口径</h2>
+  <ul>
+    <li>非环回绑定无令牌 → 启动即失败（fail-closed）。</li>
+    <li>绑定 <code>0.0.0.0</code> 必须显式配置 Host / Origin 白名单。</li>
+    <li>不要把「环回 + 临时隧道」当作安全组合：环回 origin 不装令牌守卫。</li>
+    <li>LAN HTTP 是明文台阶；长期远程用隧道或 overlay。</li>
+    <li>失败限速 10 次/60 秒；审计只记 IP 与路径，不落令牌。</li>
+  </ul>
+
+  <h2>本机状态</h2>
+  <p>服务默认监听 <code>127.0.0.1:8723</code>。远程使用需显式绑定并携带令牌，见远程接入指南。</p>
+</main>
+<footer class="site">
+  <div class="wrap">
+    <span>© 2026 无形灵感分享 · getfunwindz.com</span>
+    <span>个人项目站点 · 非经营性</span>
+    <!-- ICP备案号：上线后填写；公安备案号：公安备案通过后填写 -->
+  </div>
+</footer>
+</body>
+</html>

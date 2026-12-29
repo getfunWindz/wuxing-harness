@@ -159,3 +159,22 @@ test("loadSessionRail：apply 携带列表发起时刻（T3 陈旧快照判据�
   assert.ok(calls[0]!.startedAt >= t0 && calls[0]!.startedAt <= Date.now(),
     `startedAt 必须在 [${t0}, now] 间：${calls[0]!.startedAt}`);
 });
+
+test("loadSessionRail：标题补齐优先最新会话（mtime 降序）", async () => {
+  const calls: string[] = [];
+  await loadSessionRail({
+    list: async () => [
+      { ...S("old.jsonl"), mtime: 10 },
+      { ...S("newest.jsonl"), mtime: 300 },
+      { ...S("middle.jsonl"), mtime: 100 },
+    ],
+    title: async (name) => { calls.push(name); return "标题"; },
+    apply: () => { /* noop */ },
+    onTitle: () => { /* noop */ },
+    isStale: () => false,
+    titleLimit: 2,
+    titleConcurrency: 1,
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(calls, ["newest.jsonl", "middle.jsonl"]);
+});

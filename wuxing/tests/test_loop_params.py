@@ -41,10 +41,13 @@ class ConvergentRecordingLlm:
                     "path": "artifacts/result.md", "kind": "result",
                     "content": "执行成果：请假邮件应用已实现"}}])
         if "域：verify" in text:
+            import re as _re
+            hits = _re.findall(r"待验产物路径：\s*(\S+)", text)
+            dep = hits[-1] if hits else "artifacts/result.md"
             return ToolCallResult(
                 text="评审结论：通过。产物满足验收标准",
                 tool_calls=[{"name": "read_dependency",
-                             "arguments": {"path": "artifacts/result.md"}}])
+                             "arguments": {"path": dep}}])
         return "（兜底）完成"
 
 

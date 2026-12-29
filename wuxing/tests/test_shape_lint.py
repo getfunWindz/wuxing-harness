@@ -198,7 +198,8 @@ def test_engine_shape_lint_trace_and_note(tmp_path, monkeypatch):
                  cfg=EngineConfig(use_real_shape=False))
     frags = eng._build_fragments("创建 hello.txt 并写入 hello")
     # _ensure_plan 插 plan；lint 将 verify 转 execute
-    assert [f["domain"] for f in frags] == ["plan", "execute"]
+    assert [f["domain"] for f in frags
+            if not f.get("goal")] == ["plan", "execute"]
     rows = [json.loads(line) for line in
             (pathlib.Path(tmp_path) / ".wuxing" / "trace.jsonl")
             .read_text(encoding="utf-8").splitlines() if line.strip()]

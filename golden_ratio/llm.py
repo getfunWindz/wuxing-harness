@@ -34,7 +34,13 @@ class LLMClient(ABC):
 
 
 class MockLLM(LLMClient):
-    """内置 4 个确定性任务模板；未知任务回退到单节点模板。call_count 供成本指标统计。"""
+    """内置 4 个确定性任务模板；未知任务回退到任务文本派生的单节点。call_count 供成本指标统计。"""
+
+    _CODE_HINTS = (".py", "python", "pytest", "unittest", "脚本", "代码",
+                   "函数", "模块", "程序", "cli", "接口", "api")
+    _DATA_HINTS = (".csv", ".json", ".yaml", ".yml", "数据", "统计",
+                   "报表", "表格")
+    _DECISION_HINTS = ("选择", "决策", "评估", "对比", "选型")
 
     TEMPLATES: ClassVar[dict] = {
         "写一封请假邮件": {
@@ -91,7 +97,52 @@ class MockLLM(LLMClient):
     def shape_task(self, task_text):
         self._hit()
         import copy
-        return copy.deepcopy(self.TEMPLATES.get(task_text, self.TEMPLATES["写一封请假邮件"]))
+        template = self.TEMPLATES.get(task_text)
+        if template is not None:
+            return copy.deepcopy(template)
+        return self._task_derived_shape(task_text)
+
+    @classmethod
+    def _task_derived_shape(cls, task_text):
+        """未知任务→任务文本派生单节点（4B-2：禁止回退到无关固定模板）。"""
+        text = " ".join(str(task_text or "").split())
+        if len(text) > 120:
+            text = text[:120] + "…"
+        if not text:
+            text = "执行任务"
+        low = text.lower()
+        if cls._has_hint(low, cls._CODE_HINTS):
+            domain, trades, deliverable, complexity = (
+                "编程", ["实现"], "code", "mid")
+        elif cls._has_hint(low, cls._DATA_HINTS):
+            domain, trades, deliverable, complexity = (
+                "数据", ["分析"], "data", "mid")
+        elif cls._has_hint(low, cls._DECISION_HINTS):
+            domain, trades, deliverable, complexity = (
+                "分析", ["分析"], "decision", "low")
+        else:
+            domain, trades, deliverable, complexity = (
+                "写作", ["创作"], "text", "low")
+        return {
+            "nodes": [{
+                "id": "n1", "text": text, "domain_dist": {domain: 1.0},
+                "trades": trades, "complexity": complexity,
+                "deliverable": deliverable, "color_weight": 0.5,
+            }],
+            "edges": [], "total_size": 1.0,
+        }
+
+    @staticmethod
+    def _has_hint(low: str, hints) -> bool:
+        """提示词匹配：纯 ASCII 词按词边界（防 capital 因含 api 误判代码）。"""
+        import re
+        for h in hints:
+            if h.isascii() and h.isalpha():
+                if re.search(r"\b" + re.escape(h) + r"\b", low):
+                    return True
+            elif h in low:
+                return True
+        return False
 
     def merge_nodes(self, node_infos):
         self._hit()

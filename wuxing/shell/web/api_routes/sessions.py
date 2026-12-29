@@ -139,6 +139,9 @@ def register(server, ctx) -> None:
         if dst.exists() and dst != src:
             return error_response(409, "conflict", "目标会话名已存在")
         src.rename(dst)
+        # 2026-11-14：改名后迁移标题并记为 manual——避免自动标题覆盖用户命名
+        session_titles.rename_title(ws["path"], old_name, dst.name,
+                                    display_title=dst.stem)
         return json_response({"name": dst.name})
 
     @_guard

@@ -2,7 +2,6 @@
 import type { ConfirmDto, QuestionListDto } from "../protocol/generated.ts";
 import { h, svgIcon } from "../render/dom.ts";
 import { createFold, type FoldInstance } from "../render/fold.ts";
-import { applyKeyed, planKeyed } from "../render/keyed.ts";
 import type { ComponentInstance } from "../render/component.ts";
 import type { ConfirmItem, TaskRow, TaskState } from "../runtime/services/tasks.ts";
 import { t } from "./i18n.ts";
@@ -10,17 +9,18 @@ import {
   autoRetryKey,
   buildConfirmItems,
   deriveArtifactLinks,
+  deriveDagRevisionRows,
+  prefValueChanged,
   deriveLiveChips,
   deriveRecoveryActions,
   deriveRoundChips,
+  deriveStageSummary,
   deriveThinkingSummary,
   deriveThoughtRows,
   failureLabelKey,
   isInternalArtifact,
-  rejectReasonMissing,
   statusLabel,
   summarizeTask,
-  trimKeys,
   type ChatMessage,
   type ThoughtView,
 } from "./view-model.ts";
@@ -62,6 +62,9 @@ export interface StreamProps {
   /** E3-1/R5（T5）：隔离 worktree 动作（可选——向后兼容） */
   onWorktreeApply?(runId: string): void;
   onWorktreeDiscard?(runId: string): void;
+  /** Wave3：DAG 账本刷新/重规划（可选——向后兼容） */
+  onDagRefresh?(runId: string): void;
+  onDagReplan?(runId: string): void;
   /** #2 Phase 1.5：交互偏好（呈现级；缺失=默认行为——向后兼容） */
   prefs?(): Record<string, unknown>;
   onPrefsChange?(patch: Record<string, unknown>): void;
@@ -98,6 +101,7 @@ export function createStream(
   let props = initial;
   let knownKeys: string[] = [];
   let identity = "";
+  let resolvedRun = "";
   let rollbackArm = false;
   let lastRecoverSign = "";
   let lastHistSig = "";
@@ -105,6 +109,9 @@ export function createStream(
   let lastThinkTerminal = false;  // 思维链终态自动折叠仅在切换时（Task 3-2 回归修复）
   let lastLiveText = "";
   const cards = new Map<string, CardEntry>();
+  /** 已提交但服务端 projection 尚未收敛的确认（防 stale props 把卡片重新加回）。 */
+  const optimistic = new Set<string>();
+  let submitting = false;
   const resolved = new Map<string, { approve: boolean; reason: string }>();
   // E2-5（A10）：问题卡——已答反馈 + keyed 卡片（输入态跨更新保留）
   const answered = new Set<string>();
@@ -115,14 +122,13 @@ export function createStream(
   const meta = h("div", { class: "stream-meta" });
   const chatHost = h("div", { class: "stream-chat", dataset: { st: "chat" } });
   const histHost = h("div", { class: "stream-hist" });
-  const rowsHost = h("div", { class: "stream-rows" });
+  const timelineHost = h("div", { class: "stream-timeline", dataset: { st: "timeline" } });
   const chipsHost = h("div", { class: "frag-chip-row", dataset: { st: "chip-row" } });
-  const thinkHost = h("div", { class: "round-think" });
   const processSummary = h("button", {
     class: "round-summary", dataset: { st: "process-summary" },
     attrs: { type: "button" },
   });
-  const processBody = h("div", { class: "round-process-body" }, chipsHost, thinkHost, rowsHost);
+  const processBody = h("div", { class: "round-process-body" }, chipsHost, timelineHost);
   // Wave-2 T8：details → fold 原语（统一 grid-rows 动画；自动开合门控语义不变）
   const process = createFold({ head: processSummary, body: processBody });
   process.root.classList.add("round-process");
@@ -133,6 +139,28 @@ export function createStream(
   liveRound.append(liveUserHost, process.root);
   chatHost.append(histHost, liveRound, tailHost);
   const noticeHost = h("div", { class: "stream-notices" });
+
+  /** 4B-4/最后一轮：notice 详情行与折叠行（默认收起，节省空间）。 */
+  const noticeDetail = (label: string, value: string): HTMLElement =>
+    h("div", { class: "notice-detail-row" },
+      h("span", { class: "notice-detail-label", text: label }),
+      h("span", { class: "notice-detail-value", text: value }));
+  const foldNotice = (headText: string, details: HTMLElement[], st: string): HTMLElement => {
+    const head = h("button", {
+      class: "notice-row notice-head",
+      dataset: { st },
+      attrs: { type: "button" },
+      text: headText,
+    });
+    const body = h("div", {
+      class: "notice-body",
+      dataset: { st: `${st}-body` },
+    }, ...details);
+    const fold = createFold({ head, body });
+    fold.root.classList.add("notice-fold");
+    fold.root.dataset.st = `${st}-fold`;
+    return fold.root;
+  };
   const confirmTitle = h("div", {
     class: "stream-confirm-title",
     text: t("stream.confirmTitle"),
@@ -181,11 +209,13 @@ export function createStream(
   // E3-1/R5（T5）：隔离 worktree Review 卡宿主
   const worktreeHost = h("div", { class: "stream-worktrees",
                                    dataset: { st: "worktree-card" } });
+  // Wave3：DAG 账本卡宿主（默认 off/不可用 → hidden）
+  const dagHost = h("div", { class: "stream-dag", dataset: { st: "dag-card" } });
   const resultHost = h("div", { class: "stream-result" });
   const root = h("section", { class: "stream" },
     meta,
     h("div", { class: "stream-grid" }, chatHost, noticeHost, confirmHost,
-      answerHost, worktreeHost, resultHost));
+      answerHost, worktreeHost, dagHost, resultHost));
   host.appendChild(root);
 
   /** 状态点映射（旧壳 stream-card.js statusDot 同口径）。 */
@@ -252,7 +282,8 @@ export function createStream(
   }
 
   function refreshBatch(): void {
-    const pending = props.state.pendingConfirms.length;
+    const pending = props.state.pendingConfirms
+      .filter((item) => !optimistic.has(item.unit_id)).length;
     batchBar.hidden = pending < 2; // 旧壳口径：≥2 挂起才显示批量条
     if (batchBar.hidden) return;
     const checked = checkedIds().length;
@@ -267,17 +298,34 @@ export function createStream(
   }
 
   function submit(items: readonly ConfirmItem[], reasonText: string): void {
+    if (submitting) return;
+    submitting = true;
     props.onConfirm(items, reasonText).then(
       (ok) => {
+        submitting = false;
         if (!ok) return;
         for (const [unitId, approve] of items) {
           resolved.set(unitId, { approve, reason: reasonText });
+          optimistic.add(unitId);
+          // 乐观收束：后端已返回 200，卡片立即离场；projection 随后收敛
+          const entry = cards.get(unitId);
+          if (entry !== undefined) {
+            entry.node.remove();
+            cards.delete(unitId);
+          }
         }
         batchReason.value = "";
         batchReason.classList.remove("bad");
-        update(props);
+        // 2026-12-08：乐观移除后立即重绘一次已决反馈（服务端 projection 已先行
+        // 渲染过空 resolved；此处用过滤后的 pending 视图，避免卡片被 stale props 加回）
+        update({ ...props, state: {
+          ...props.state,
+          pendingConfirms: props.state.pendingConfirms.filter(
+            (p) => !optimistic.has(p.unit_id)),
+        } });
       },
       () => {
+        submitting = false;
         // 失败经命令总线全局呈现（onCommandFailure 全局面 errorBox）——待确认行保留可重试
       },
     );
@@ -290,13 +338,8 @@ export function createStream(
       submit(buildConfirmItems(picked, true), "");
       return;
     }
-    const reasonText = batchReason.value.trim();
-    if (rejectReasonMissing(reasonText)) {
-      batchReason.classList.add("bad");
-      batchReason.focus();
-      return;
-    }
-    submit(buildConfirmItems(picked, false), reasonText);
+    // 2026-12-08：拒绝原因可选（空原因同样提交）
+    submit(buildConfirmItems(picked, false), batchReason.value.trim());
   }
 
   function buildCard(item: ConfirmDto): CardEntry {
@@ -335,13 +378,8 @@ export function createStream(
       attrs: { type: "button" },
       text: t("stream.reject"),
       onclick: () => {
-        const reasonText = reason.value.trim();
-        if (rejectReasonMissing(reasonText)) {
-          reason.classList.add("bad");
-          reason.focus();
-          return;
-        }
-        submit([[item.unit_id, false]], reasonText);
+        // 2026-12-08：拒绝原因可选（空原因同样提交）
+        submit([[item.unit_id, false]], reason.value.trim());
       },
     });
     const node = h("section", {
@@ -487,11 +525,12 @@ export function createStream(
         dataset: { st: `confirm-details:${item.unit_id}` },
         ...(openByDefault ? { attrs: { open: "open" } } : {}),
         onToggle: (ev: Event) => {   // 记住选择：写回用户级默认（可选，失败回退）
-          if (remember && props.onPrefsChange) {
-            props.onPrefsChange({
-              details_default_open: (ev.target as HTMLDetailsElement).open,
-            });
+          if (!remember || !props.onPrefsChange) return;
+          const next = (ev.target as HTMLDetailsElement).open;
+          if (!prefValueChanged(props.prefs?.().details_default_open, next)) {
+            return;   // 同值不保存（初始 open 渲染也会触发 toggle）
           }
+          props.onPrefsChange({ details_default_open: next });
         },
       }, h("summary", { text: t("stream.viewDetails") }), ...details));
     }
@@ -562,11 +601,33 @@ export function createStream(
     liveUserHost.replaceChildren(userBubble(text, true));
   }
 
+  /** 历史轮思维链折叠卡（2026-11-14：默认收起，点击展开全部）。 */
+  function historyThoughtCard(
+    thoughts: readonly { unitId: string; round: number; text: string }[],
+  ): HTMLElement {
+    const rows = thoughts.map((t) => ({
+      unitId: t.unitId, round: t.round, text: t.text,
+    }));
+    const head = h("button", {
+      class: "stage-head",
+      attrs: { type: "button", "data-st": "history-stage" },
+      text: `${t("stream.stage")} · ${deriveStageSummary(rows)}`,
+    });
+    const body = h("div", { class: "stage-body" },
+      ...rows.map((t) => h("div", { class: "think-body", text: t.text })));
+    const fold = createFold({ head, body, open: false });
+    fold.root.classList.add("stage-card", "history-stage");
+    return fold.root;
+  }
+
   /** 助手消息气泡（修复②）：左侧 + 交付物 chips（2026-10-01：chips 可点击回看）。 */
   function assistantBubble(msg: ChatMessage): HTMLElement {
     const clock = fmtClock(msg.ts);
     return h("div", { class: "chat-msg chat-assistant", dataset: { st: "chat-assistant" } },
       h("div", { class: "chat-bubble" },
+        msg.thoughts !== undefined && msg.thoughts.length > 0
+          ? historyThoughtCard(msg.thoughts)
+          : null,
         h("div", { class: "chat-text", text: msg.text }),
         msg.artifacts.length > 0
           ? h("div", { class: "chat-refs" },
@@ -599,14 +660,79 @@ export function createStream(
     return fold.root;
   }
 
-  /** 思维链块（Task 3-2）：keyed 增量更新——文本仅在变化时写（textContent 级）；
-   *  不重建 details 元素（保留用户展开/折叠与滚动）；新建时按运行态默认开合。 */
-  function renderThoughts(thoughts: readonly ThoughtView[]): void {
+  interface StageEntry {
+    readonly root: HTMLElement;
+    readonly head: HTMLElement;
+    readonly body: HTMLElement;
+    readonly fold: FoldInstance;
+    terminal: boolean;
+  }
+
+  const stageNodes = new Map<string, StageEntry>();
+  const cardNodes = new Map<string, HTMLElement>();
+
+  /** 单元卡：keyed 节点（时间线内按 seq 排序）。 */
+  function buildUnitCard(row: TaskRow): HTMLElement {
+    return h("section", {
+      class: `unit-card${expandedUnits.has(row.unitId) ? " expanded" : ""}`,
+      dataset: { unit: row.unitId, status: row.status, st: `unit:${row.unitId}` },
+      attrs: { tabindex: "0", role: "button", title: t("stream.expandTitle") },
+      onClick: () => { toggleUnit(row.unitId); },
+    },
+      h("header", { class: "frag-head" },
+        h("span", { class: "dom-tag", text: row.domainId }),
+        h("span", { class: "unit-id", text: row.unitId }),
+        h("span", { class: "frag-status card-status" },
+          h("i", { class: `dot ${statusDot(row.status)}` }),
+          unitStatusLabel(row.status)),
+        h("span", { class: "expand-chev" }, svgIcon(ICON_CHEVRON))),
+      h("div", { class: "frag-swap" },
+        h("div", { class: "frag-body" },
+          h("div", { class: "frag-state", text: unitStateText(row) }),
+          h("div", { class: "frag-meta" })),
+        detailPanel(row)));
+  }
+
+  function updateUnitCard(node: HTMLElement, row: TaskRow): void {
+    node.classList.toggle("expanded", expandedUnits.has(row.unitId));
+    node.dataset.status = row.status;
+    const status = node.querySelector<HTMLElement>(".frag-status");
+    if (status) {
+      status.replaceChildren(
+        h("i", { class: `dot ${statusDot(row.status)}` }),
+        unitStatusLabel(row.status));
+    }
+    const stateNode = node.querySelector<HTMLElement>(".frag-state");
+    if (stateNode) stateNode.textContent = unitStateText(row);
+    const domain = node.querySelector<HTMLElement>(".dom-tag");
+    if (domain) domain.textContent = row.domainId;
+    if (expandedUnits.has(row.unitId)) {
+      const detail = node.querySelector<HTMLElement>(".frag-detail");
+      if (detail) detail.replaceChildren(...Array.from(detailPanel(row).childNodes));
+    }
+  }
+
+  function stageFor(unitId: string): StageEntry {
+    const existing = stageNodes.get(unitId);
+    if (existing) return existing;
+    const head = h("button", {
+      class: "stage-head",
+      attrs: { type: "button", "data-st": `stage:${unitId}` },
+    });
+    const body = h("div", { class: "stage-body" });
+    const fold = createFold({ head, body, open: true });
+    fold.root.classList.add("stage-card");
+    fold.root.dataset.st = `stage-card:${unitId}`;
+    const entry: StageEntry = { root: fold.root, head, body, fold, terminal: false };
+    stageNodes.set(unitId, entry);
+    return entry;
+  }
+
+  /** 思维块 keyed 增量（不重建 details；保留用户展开/折叠与滚动）。 */
+  function renderThoughtsInto(host: HTMLElement, thoughts: readonly ThoughtView[]): void {
     const desired: HTMLElement[] = [];
-    const seen = new Set<string>();
     for (const thought of thoughts) {
       const key = `${thought.unitId}|${thought.round}`;
-      seen.add(key);
       let entry = thinkNodes.get(key);
       if (entry === undefined) {
         const body = h("div", { class: "think-body", text: thought.text });
@@ -617,7 +743,6 @@ export function createStream(
           text: deriveThinkingSummary([thought], thought.open)
             ?? `${t("stream.thinking")} · ${thought.unitId}`,
         });
-        // Wave-2 T8：details → fold（终态自动折叠一次、用户手动开合不覆盖——门控不变）
         const fold = createFold({ head: summary, body, open: thought.open });
         fold.root.classList.add("think-block");
         fold.root.dataset.st = `think:${thought.unitId}`;
@@ -630,20 +755,89 @@ export function createStream(
       if (entry.summary.textContent !== label) entry.summary.textContent = label;
       desired.push(entry.node);
     }
-    // 按需重排（位置已对不改 DOM——不重排不丢焦点/滚动）
     for (let i = 0; i < desired.length; i += 1) {
       const node = desired[i];
-      if (node !== undefined && thinkHost.children[i] !== node) {
-        thinkHost.insertBefore(node, thinkHost.children[i] ?? null);
+      if (node !== undefined && host.children[i] !== node) {
+        host.insertBefore(node, host.children[i] ?? null);
       }
     }
-    // 已裁剪（上下文上限）的旧块移除
+    while (host.children.length > desired.length) host.lastElementChild?.remove();
+  }
+
+  /** 单一时间线（2026-11-14）：思维阶段卡与单元卡按事件 seq 交错，阶段结束自动折叠。 */
+  function renderTimeline(state: TaskState, terminal: boolean): void {
+    const views = deriveThoughtRows(state.thoughts, terminal);
+    const byUnit = new Map<string, ThoughtView[]>();
+    for (const view of views) {
+      const list = byUnit.get(view.unitId) ?? [];
+      list.push(view);
+      byUnit.set(view.unitId, list);
+    }
+    const rows = state.rows.slice(-MAX_UNIT_CARDS);
+    const rowByUnit = new Map(rows.map((row) => [row.unitId, row]));
+    for (const row of rows) {
+      let node = cardNodes.get(row.unitId);
+      if (node === undefined) {
+        node = buildUnitCard(row);
+        cardNodes.set(row.unitId, node);
+      }
+      updateUnitCard(node, row);
+    }
+    const seenThoughts = new Set(views.map((v) => `${v.unitId}|${v.round}`));
+    for (const [unitId, list] of byUnit) {
+      const stage = stageFor(unitId);
+      const row = rowByUnit.get(unitId);
+      const done = row === undefined
+        ? terminal
+        : ["ok", "failed", "answer"].includes(row.status) || terminal;
+      if (done && !stage.terminal) {
+        stage.fold.setOpen(false);
+        stage.terminal = true;
+      } else if (!done && stage.terminal) {
+        stage.fold.setOpen(true);
+        stage.terminal = false;
+      }
+      const summary = deriveStageSummary(
+        state.thoughts.filter((th) => th.unitId === unitId),
+        state.unitSummaries[unitId]?.summary ?? "");
+      const label = `${t("stream.stage")} · ${row?.domainId ?? ""} · ${summary}`;
+      if (stage.head.textContent !== label) stage.head.textContent = label;
+      renderThoughtsInto(stage.body, list);
+    }
+    for (const [unitId, stage] of [...stageNodes]) {
+      if (byUnit.has(unitId)) continue;
+      stage.root.remove();
+      stageNodes.delete(unitId);
+    }
+    for (const [unitId, node] of [...cardNodes]) {
+      if (rowByUnit.has(unitId)) continue;
+      node.remove();
+      cardNodes.delete(unitId);
+    }
     for (const [key, entry] of [...thinkNodes]) {
-      if (!seen.has(key)) {
-        entry.node.remove();
-        thinkNodes.delete(key);
+      if (seenThoughts.has(key)) continue;
+      entry.node.remove();
+      thinkNodes.delete(key);
+    }
+    const items: { seq: number; node: HTMLElement }[] = [];
+    for (const row of rows) {
+      const node = cardNodes.get(row.unitId);
+      if (node !== undefined) items.push({ seq: row.seq ?? 0, node });
+    }
+    for (const [unitId, list] of byUnit) {
+      const stage = stageNodes.get(unitId);
+      if (stage === undefined) continue;
+      const seq = Math.min(...list.map((v) => v.seq));
+      items.push({ seq, node: stage.root });
+    }
+    items.sort((a, b) => a.seq - b.seq);
+    for (let i = 0; i < items.length; i += 1) {
+      const node = items[i]?.node;
+      if (node !== undefined && timelineHost.children[i] !== node) {
+        timelineHost.insertBefore(node, timelineHost.children[i] ?? null);
       }
     }
+    while (timelineHost.children.length > items.length) timelineHost.lastElementChild?.remove();
   }
 
   const update = (next: StreamProps): void => {
@@ -710,68 +904,6 @@ export function createStream(
     }
     chatHost.hidden = histHost.childElementCount === 0 && !liveVisible;
 
-    // 单元行：keyed（已存在行仅更新类名/域/详情——不重建）
-    const keys = state.rows.map((row) => row.unitId);
-    const plan = planKeyed(knownKeys, keys);
-    knownKeys = keys;
-    const byKey = new Map(state.rows.map((row) => [row.unitId, row]));
-    applyKeyed(
-      rowsHost,
-      plan,
-      (key) => {
-        const row = byKey.get(key);
-        return h("section", {
-          class: `unit-card${expandedUnits.has(key) ? " expanded" : ""}`,
-          dataset: { unit: key, status: row?.status ?? "running", st: `unit:${key}` },
-          attrs: { tabindex: "0", role: "button", title: t("stream.expandTitle") },
-          onClick: () => { toggleUnit(key); },
-        },
-          h("header", { class: "frag-head" },
-            h("span", { class: "dom-tag", text: row?.domainId ?? "" }),
-            h("span", { class: "unit-id", text: key }),
-            h("span", { class: "frag-status card-status" },
-              h("i", { class: `dot ${statusDot(row?.status)}` }),
-              unitStatusLabel(row?.status)),
-            h("span", { class: "expand-chev" }, svgIcon(ICON_CHEVRON))),
-          h("div", { class: "frag-swap" },
-            h("div", { class: "frag-body" },
-              h("div", { class: "frag-state", text: unitStateText(row) }),
-              h("div", { class: "frag-meta" })),
-            detailPanel(row)));
-      },
-      (key, node) => {
-        const row = byKey.get(key);
-        node.classList.toggle("expanded", expandedUnits.has(key));
-        node.dataset.status = row?.status ?? "running";
-        const status = node.querySelector<HTMLElement>(".frag-status");
-        if (status) {
-          status.replaceChildren(
-            h("i", { class: `dot ${statusDot(row?.status)}` }),
-            unitStatusLabel(row?.status));
-        }
-        const state = node.querySelector<HTMLElement>(".frag-state");
-        if (state) state.textContent = unitStateText(row);
-        const domain = node.querySelector<HTMLElement>(".dom-tag");
-        if (domain) domain.textContent = row?.domainId ?? "";
-        if (expandedUnits.has(key)) {
-          const detail = node.querySelector<HTMLElement>(".frag-detail");
-          if (detail) detail.replaceChildren(...Array.from(detailPanel(row).childNodes));
-        }
-      },
-    );
-
-    // 流上限裁剪（M7 B3 · ST-13）：裁最旧卡 + 同步 keyed 状态（防 DOM 与 knownKeys 漂移）
-    const keptKeys = trimKeys(knownKeys, MAX_UNIT_CARDS);
-    if (keptKeys.length < knownKeys.length) {
-      const drop = knownKeys.length - keptKeys.length;
-      for (let i = 0; i < drop && rowsHost.firstChild; i += 1) {
-        rowsHost.removeChild(rowsHost.firstChild);
-      }
-      knownKeys = [...rowsHost.children]
-        .map((el) => (el as HTMLElement).dataset.unit ?? "")
-        .filter((key) => key !== "");
-    }
-
     // 过程组（轮次化）：运行中展开实时；完成态默认收起为摘要行（内容仍在 DOM——可手动展开）
     const terminal = TERMINAL.includes(state.status);
     const running = state.status !== "idle" && !terminal;
@@ -801,7 +933,7 @@ export function createStream(
       for (const entry of thinkNodes.values()) entry.fold.setOpen(false);
     }
     lastThinkTerminal = terminal;
-    renderThoughts(deriveThoughtRows(state.thoughts, terminal));
+    renderTimeline(state, terminal);
 
     // 安全拦截卡 + FSC 提示行（A10：SafetyBlocked / FscAudit / FscSwitch 流内呈现）
     noticeHost.replaceChildren(
@@ -821,17 +953,51 @@ export function createStream(
         text: f.kind === "audit"
           ? t("stream.fscAudit", { ratio: `${Math.round(f.ratio * 100)}%` })
           : t("stream.fscSwitch", { ratio: `${Math.round(f.ratio * 100)}%` }),
-      })));
+      })),
+      // 4B-4/最后一轮：计划复用 / 上下文清单——默认折叠，节省 UI 空间
+      ...state.planReuse.map((p) => foldNotice(
+        t("stream.planReused", { artifact: p.artifact || "—" }),
+        [
+          noticeDetail(t("stream.noticeGoal"), p.goal || "—"),
+          noticeDetail(t("stream.noticeArtifact"), p.artifact || "—"),
+        ], `plan-reuse:${p.seq}`)),
+      ...state.contextManifest.map((m) => foldNotice(
+        t("stream.contextManifest", {
+          profile: m.profile || "—",
+          tokens: String(m.totalTokens),
+          omitted: String(m.omitted.length),
+        }),
+        [
+          noticeDetail(t("stream.noticeProfile"), m.profile || "—"),
+          noticeDetail(t("stream.noticeTokens"), `${m.totalTokens} tokens`),
+          noticeDetail(t("stream.noticePrefix"), m.prefixFp || "—"),
+          noticeDetail(t("stream.noticeLayers"), Object.entries(m.layerSizes)
+            .map(([k, v]) => `${k} ${v}`).join(" · ") || "—"),
+          noticeDetail(t("stream.noticeOmitted"), m.omitted.join("、") || "—"),
+          noticeDetail(t("stream.noticeRetrieval"), m.retrieval.join(" · ") || "—"),
+        ], `context-manifest:${m.seq}`)));
 
     // 确认门：keyed 卡片（输入态跨更新保留）+ 已决反馈（会话内）
     const identityNext = `${state.runId}|${state.taskText}`;
     if (identityNext !== identity) {
       identity = identityNext;
-      resolved.clear();
-      answered.clear();
-      expandedUnits.clear();
+      // 2026-12-08：同一 run 的 taskText 刷新不得清掉已决反馈（确认后快照可能变文本）；
+      // 仅换 run 时清空。
+      if (resolvedRun !== state.runId) {
+        resolved.clear();
+        answered.clear();
+        expandedUnits.clear();
+      }
+      resolvedRun = state.runId;
     }
-    const pendingIds = new Set(state.pendingConfirms.map((item) => item.unit_id));
+    for (const unitId of [...optimistic]) {
+      if (!state.pendingConfirms.some((p) => p.unit_id === unitId)) {
+        optimistic.delete(unitId);   // 服务端已收敛 → 解除乐观屏蔽
+      }
+    }
+    const pendingIds = new Set(state.pendingConfirms
+      .filter((item) => !optimistic.has(item.unit_id))
+      .map((item) => item.unit_id));
     for (const unitId of pendingIds) resolved.delete(unitId); // 再次挂起 → 回到待确认
     for (const [unitId, entry] of [...cards]) {
       if (pendingIds.has(unitId)) continue;
@@ -839,6 +1005,7 @@ export function createStream(
       cards.delete(unitId);
     }
     for (const item of state.pendingConfirms) {
+      if (optimistic.has(item.unit_id)) continue;   // 已提交待收敛：不重加卡片
       let entry = cards.get(item.unit_id);
       if (!entry) {
         entry = buildCard(item);
@@ -864,8 +1031,10 @@ export function createStream(
       }
       entry.reason.placeholder = t("stream.rejectPlaceholder");
     }
+    const visiblePending = state.pendingConfirms
+      .filter((item) => !optimistic.has(item.unit_id)).length;
     confirmTitle.textContent = t("stream.confirmTitle");
-    confirmTitle.hidden = state.pendingConfirms.length === 0;
+    confirmTitle.hidden = visiblePending === 0;
     resolvedHost.replaceChildren(...[...resolved].map(([unitId, entry]) =>
       h("div", {
         class: "cf-resolved",
@@ -873,7 +1042,7 @@ export function createStream(
         text: `${entry.approve ? t("stream.approved") : t("stream.rejected")}` +
           `${entry.reason ? ` · ${entry.reason}` : ""}`,
       })));
-    confirmHost.hidden = state.pendingConfirms.length === 0 && resolved.size === 0;
+    confirmHost.hidden = visiblePending === 0 && resolved.size === 0;
     refreshBatch();
 
     // 问题卡（A10）：keyed 卡片（输入态跨更新保留）+ 已答反馈
@@ -919,6 +1088,23 @@ export function createStream(
             attrs: { "data-st": `worktree-file:${f.path}` },
             text: `${f.status}  ${f.path}`,
           }));
+      // 2026-12-07：apply 预检冲突 + 跨 run 重叠（只报告；Apply 仍可点击）
+      const conflicts = wt.conflicts ?? [];
+      const overlaps = wt.overlaps ?? [];
+      const conflictNodes = conflicts.map((c) => h("div", {
+        class: "wt-conflict",
+        attrs: { "data-st": `worktree-conflict:${c.path}` },
+        text: t("worktree.conflictLine", { path: c.path, reason: c.reason }),
+      }));
+      const overlapNodes = overlaps.map((o) => h("div", {
+        class: "wt-overlap",
+        attrs: { "data-st": `worktree-overlap:${o.run_id}` },
+        text: t("worktree.overlapLine",
+                { run: o.run_id, paths: o.paths.join(", ") }),
+      }));
+      const applicableText = wt.applicable
+        ? t("worktree.applicable")
+        : t("worktree.notApplicable");
       const applyBtn = h("button", {
         class: "btn small primary",
         attrs: { type: "button", "data-st": "worktree-apply" },
@@ -942,6 +1128,19 @@ export function createStream(
         h("div", { class: "wt-path",
                     attrs: { "data-st": "worktree-path" }, text: wt.path }),
         ...fileNodes,
+        ...(conflicts.length === 0 && overlaps.length === 0 ? [] : [
+          h("div", { class: "stream-confirm-title",
+                      text: t("worktree.preflight") }),
+          h("div", { class: "wt-applicable",
+                      attrs: { "data-st": "worktree-applicable" },
+                      text: applicableText }),
+          ...conflictNodes,
+        ]),
+        ...(overlaps.length === 0 ? [] : [
+          h("div", { class: "stream-confirm-title",
+                      text: t("worktree.overlapTitle") }),
+          ...overlapNodes,
+        ]),
         ...(wt.diff === "" ? [] : [
           h("div", { class: "stream-confirm-title", text: t("worktree.diff") }),
           h("pre", { class: "wt-diff",
@@ -951,6 +1150,74 @@ export function createStream(
         ...(noticeText === "" ? [] : [h("div", {
           class: "wt-notice",
           attrs: { "data-st": "worktree-notice" }, text: noticeText,
+        })]),
+      );
+    }
+
+    // Wave3：DAG 账本卡（默认 off/不可用 → 不渲染）
+    const dag = state.dagLedger;
+    const dto = dag?.data ?? null;
+    const showDag = dag !== null && dto !== null && dto.available === true;
+    dagHost.hidden = !showDag;
+    if (dag !== null && dto !== null && dto.available === true) {
+      const rows = deriveDagRevisionRows(dto);
+      const live = dto.live !== false;
+      const cur = dto.current;
+      const fragRows = (cur?.fragments ?? []).map((frag) =>
+        h("div", {
+          class: "dag-frag",
+          attrs: { "data-st": `dag-frag:${frag.fragment_id}` },
+          text: `${frag.fragment_id} · ${frag.domain} · deps=${frag.deps.join(",") || "-"} · ${frag.deliverables.join(",") || "-"}`,
+        }));
+      const conflictRows = (cur?.conflict_edges ?? []).map((edge) =>
+        h("div", {
+          class: "dag-conflict",
+          attrs: { "data-st": `dag-conflict:${edge.a}:${edge.b}` },
+          text: `${edge.a} ↔ ${edge.b}：${edge.paths.join(", ")}`,
+        }));
+      const refreshBtn = h("button", {
+        class: "btn small ghost",
+        attrs: { type: "button", "data-st": "dag-refresh" },
+        text: t("dag.refresh"),
+        onClick: () => { props.onDagRefresh?.(dag.runId); },
+      }) as HTMLButtonElement;
+      refreshBtn.disabled = dag.busy;
+      const replanBtn = h("button", {
+        class: "btn small primary",
+        attrs: { type: "button", "data-st": "dag-replan" },
+        text: t("dag.replan"),
+        onClick: () => { props.onDagReplan?.(dag.runId); },
+      }) as HTMLButtonElement;
+      replanBtn.disabled = dag.busy;
+      dagHost.replaceChildren(
+        h("div", { class: "stream-confirm-title", text: t("dag.title") }),
+        h("div", { class: "dag-meta", attrs: { "data-st": "dag-path" },
+                    text: `${t("dag.path")}: ${dto.path || "-"}` }),
+        h("div", { class: "dag-meta",
+                    text: `${t("dag.taskId")}: ${dto.task_id || "-"}` }),
+        ...(live ? [] : [h("div", {
+          class: "dag-meta", attrs: { "data-st": "dag-historical" },
+          text: t("dag.historical"),
+        })]),
+        h("div", { class: "stream-confirm-title", text: t("dag.revisions") }),
+        ...(rows.length === 0
+          ? [h("div", { class: "dag-empty", text: t("dag.empty") })]
+          : rows.map((row) => h("div", {
+              class: "dag-rev",
+              attrs: { "data-st": `dag-rev:${row.seq}` },
+              text: `#${row.seq} · ${row.owner || "-"}${row.front ? " · " + t("dag.front") : ""} · ${t("dag.tickets")}: ${row.tickets || "-"} · ${row.reason} · conflicts=${row.conflicts}`,
+            }))),
+        h("div", { class: "stream-confirm-title", text: t("dag.current") }),
+        ...fragRows,
+        h("div", { class: "stream-confirm-title", text: t("dag.conflicts") }),
+        ...(conflictRows.length === 0
+          ? [h("div", { class: "dag-empty", text: t("dag.noConflicts") })]
+          : conflictRows),
+        h("div", { class: "wt-actions" }, refreshBtn,
+          ...(live ? [replanBtn] : [])),
+        ...(dag.notice === "" ? [] : [h("div", {
+          class: "wt-notice", attrs: { "data-st": "dag-notice" },
+          text: dag.notice,
         })]),
       );
     }

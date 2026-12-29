@@ -112,9 +112,11 @@ def test_engine_calls_hook_on_done_task(monkeypatch, tmp_path):
 
     called = {}
 
-    def _hook(self, task_text, units, status, metrics=None):
+    def _hook(self, task_text, units, status, metrics=None,
+              goal_verified=True):
         called["status"] = status
         called["n"] = len(units)
+        called["goal_verified"] = goal_verified
         called["metrics_ok"] = (isinstance(metrics, dict)
                                 and "ch_split" in metrics)
 

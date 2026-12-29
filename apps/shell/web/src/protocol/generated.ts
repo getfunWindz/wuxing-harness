@@ -96,6 +96,22 @@ export interface EventDataMap {
     domain_id: string;
     ratio: number;
   };
+  plan_reused: {
+    unit_id: string;
+    domain_id: string;
+    artifact: string;
+    goal: string;
+  };
+  context_manifest: {
+    unit_id: string;
+    domain_id: string;
+    profile: string;
+    prefix_fp: string;
+    total_tokens: number;
+    omitted: unknown[];
+    retrieval: unknown[];
+    layer_sizes: Record<string, unknown>;
+  };
   unit_reasoning: {
     unit_id: string;
     domain_id: string;
@@ -107,6 +123,21 @@ export interface EventDataMap {
     domain_id: string;
     round: number;
     text: string;
+  };
+  usage_updated: {
+    unit_id: string;
+    domain_id: string;
+    input: number;
+    output: number;
+    cache_read: number;
+    cache_write: number;
+    reasoning_tokens: number;
+  };
+  unit_summary: {
+    unit_id: string;
+    domain_id: string;
+    summary: string;
+    source: string;
   };
   needs_design: {
     phase: string;
@@ -198,6 +229,7 @@ export interface EventDataMap {
   };
   worktree_apply_error: {
     error: string;
+    conflicts: string[];
   };
   worktree_discarded: {
     path: string;
@@ -304,18 +336,73 @@ export interface WorktreeFileDto {
   path: string;
 }
 
+export interface WorktreeConflictDto {
+  path: string;
+  reason: string;
+}
+
+export interface WorktreeOverlapDto {
+  run_id: string;
+  paths: string[];
+}
+
 export interface WorktreeReviewDto {
   run_id: string;
   path: string;
   status: string;
   files: WorktreeFileDto[];
   diff: string;
+  applicable: boolean;
+  apply_error: string;
+  conflicts: WorktreeConflictDto[];
+  overlaps: WorktreeOverlapDto[];
 }
 
 export interface WorktreeActionResultDto {
   ok: boolean;
   files: number;
   path: string;
+}
+
+export interface DagFragmentDto {
+  fragment_id: string;
+  domain: string;
+  deps: string[];
+  deliverables: string[];
+  text: string;
+}
+
+export interface DagConflictDto {
+  a: string;
+  b: string;
+  paths: string[];
+}
+
+export interface DagRevisionDto {
+  revision_id: string;
+  seq: number;
+  task_id: string;
+  owner: string;
+  reason: string;
+  supersedes: string | null;
+  front: boolean;
+  created_at: number;
+  tickets: string[];
+  handoff_from: string;
+  fragments: DagFragmentDto[];
+  conflict_edges: DagConflictDto[];
+}
+
+export interface DagLedgerDto {
+  run_id: string;
+  enabled: boolean;
+  available: boolean;
+  path: string;
+  task_id: string;
+  error: string;
+  current: DagRevisionDto | null;
+  revisions: DagRevisionDto[];
+  live: boolean;
 }
 
 export interface UnitDto {

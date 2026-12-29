@@ -15,7 +15,9 @@ BASELINE_PATH = pathlib.Path(__file__).resolve().parent / ".." / ".." / "eval" \
 
 def test_baseline_file_exists():
     """基线存在（L1-4 生成的 mock 管道基线——改动后可对比）。"""
-    assert BASELINE_PATH.exists(), "基线缺失：运行 python -m wuxing.evaluate --llm mock --n 5 > eval/baseline.json"
+    assert BASELINE_PATH.exists(), (
+        "基线缺失：运行 python -m scripts.record_eval_baseline"
+        "（与测试相同的用户配置隔离环境）")
 
 
 def test_mock_eval_matches_baseline():
@@ -23,6 +25,9 @@ def test_mock_eval_matches_baseline():
 
     若 harness 改动导致管道指标变化（如收敛逻辑/工具协议/契约）→ 本测试失败
     → 显式提示：更新基线（确认改进）或修复（确认回归）。
+
+    基线录制：`python -m scripts.record_eval_baseline`（隔离用户配置；
+    直接用 `python -m wuxing.evaluate` 会带入用户设置，指标不一致）。
     """
     base = json.loads(BASELINE_PATH.read_text(encoding="utf-8"))
     items = base.get("items", {})

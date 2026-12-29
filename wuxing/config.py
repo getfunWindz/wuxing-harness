@@ -27,9 +27,39 @@ class EngineConfig:
     # 串并行（Q4）——#2 用户裁决 2026-09-11：默认上调 8（模拟真实工作环境；
     # Cursor 参考目标 8、硬上限 10——机制特殊（同键串行/文件锁）略缩）
     max_parallel_units: int = 8
+    # 2026-11-20（速度批次）：连续调度——依赖一完成即补位（默认 off，A/B 后切）
+    continuous_scheduling_enabled: bool = False
+    # 2026-11-20：速度档位（fast/normal/max；standard/audit 为兼容别名）
+    # 2026-11-23 用户裁决：默认 fast；normal/max 可显式选择，自动升档保留。
+    speed_tier: str = "fast"
+    # 2026-11-22 F2/F3：自动档位（2026-11-23 用户裁决：默认开启）
+    auto_tier: bool = True
+    # 2026-12-06：auto-trim 滞回目标比例（默认 0.9；0=旧公式）
+    auto_trim_target_ratio: float = 0.9
+    # 2026-12-06 Wave3：DAG 修订账本（owner/claim/replan；默认 off）
+    dag_ledger_enabled: bool = False
+    # 2026-12-06 Wave3：后续 run 消费账本最新 revision（默认 off）
+    dag_ledger_consume_enabled: bool = False
+    # 2026-11-22 H1：内置注入语言（默认中文；英文 Phase 1 需 A/B 后再切）
+    prompt_language: str = "zh"
+    response_language: str = "auto"      # auto|zh|en（仅英文注入时生效）
+    response_language_line: bool = True
+    # 2026-11-23 批5b：英文简洁输出约束（system 尾部固定行；默认 off，A/B 后切）
+    concise_output_enabled: bool = False
+    # 2026-11-20：简单任务快速路径（跳过冗余 plan；fast 档开启）
+    simple_task_fast_path_enabled: bool = False
+    # 2026-11-20：简单任务也跳过 verify（fast 档暂不自动开启；A/B 后再挂）
+    simple_task_skip_verify_enabled: bool = False
     # #3 用户裁决 2026-09-11：单碎片工具批量并发上限（工具层防失控——
     # 全局上界 = max_parallel_units × max_parallel_tools，确定性有界）
     max_parallel_tools: int = 8
+    # Phase 1（2026-11-15）：确定性域路由 / 加权调度（默认 off + shadow 观测）
+    domain_router_enabled: bool = False
+    domain_router_shadow: bool = True
+    domain_router_prior_weight: float = 0.25
+    domain_router_margin: float = 0.08
+    weighted_scheduling_enabled: bool = False
+    weighted_scheduling_shadow: bool = True
     # 分级放行（2026-09-11 用户裁决）：<soft 正常；[soft,hard) 缓速；
     # >=hard 阻止（让前批先工作）；回落 <soft 自动恢复（滞回，非死熔断）
     tool_concurrency_soft: int = 0    # 0=自动 64（8×8 目标）
@@ -104,6 +134,9 @@ class EngineConfig:
     fsc_enabled: bool = True
     # 技能自进化（用户裁决 2026-09-12）：高效任务（全 ok + done）→ 自评审→沉淀 skill
     skill_evolution_enabled: bool = True
+    # P2-A A6/A7（2026-12-24）：技能披露预算（默认字符数；0=不限）
+    skill_load_max_chars: int = 12000
+    skill_index_max_chars: int = 8000
     # 进度心跳（壳 P1 对齐项⑤）：模型自报进度 → progress 事件（无固定定时器）
     progress_heartbeat_enabled: bool = True
     # pi 式总体回复（Wave-1 Task A1；用户裁决 2026-10-01）：终端任务（done/partial/
@@ -113,6 +146,8 @@ class EngineConfig:
     # 双模式（2026-09-23 设计 v1 已复核 · 批 1）：会话创建时固定、仅空白会话可切、
     # 变更只影响新会话（缓存前缀纪律）。mode_default 合法集见 config_schema FIELD_SPECS enum。
     mode_default: str = "minimal-standard"
+    # Rust 迁移 Phase 0（2026-12-24）：执行后端开关骨架（python 默认；rust 预留）
+    execution_backend: str = "python"
     mode_picker_enabled: bool = True       # 输入区模式选择器（chip）显隐
     # E2-4 装配预设：extensions/tools/prompt_segments/skills 组合声明（wuxing.presets；
     # 会话级 sidecar 覆盖此默认；解析失败回退 standard）
@@ -123,10 +158,40 @@ class EngineConfig:
     minimal_pure_auto_confirm: bool = True  # 纯净：不打断（danger_guard 拦截保留）
     # 界面主题（2026-09-19 用户裁决）：ink=水墨（默认）/ plain=纯白（壳读取后切换素材与品牌墨迹）
     ui_theme: str = "ink"
-    fsc_retention_rounds: int = 4          # K=4（用户裁决）
+    fsc_retention_rounds: int = 0          # 0=不按年龄淘汰（2026-11-15 用户裁决）
+    fsc_stale_rounds: int = 4              # 超过该轮龄只标记 stale（提示/降权），不硬淘汰
+    fsc_round_scope: bool = False          # L1 同轮 scope（C 方案；默认 off，主 transcript 就绪后开）
     fsc_max_session_chars: int = 65536     # 单会话字符上限（≈32K tokens 量级）
     fsc_max_reuse: int = 3
     fsc_total_char_budget: int = 262144    # 池总预算
+    # 双层 FSC-L2（2026-11-15 设计）：跨键只读连通层；默认关/先 shadow
+    fsc_connected_enabled: bool = False
+    fsc_connected_max_sources: int = 2
+    fsc_connected_digest_chars: int = 4000
+    fsc_connected_closure_enabled: bool = False   # 批6b：L2 读 closure 节点（默认 off）
+    fsc_connected_min_score: float = 0.60
+    fsc_connected_prefix_score: float = 0.85
+    fsc_connected_cross_domain_digest: bool = True
+    fsc_connected_locked_digest: bool = True  # L1 锁定源只读 digest（不取走）
+    # 2026-11-22 D2：会话隔离 / workspace 协作 scope（默认 conversation）
+    fsc_connected_scope: str = "conversation"
+    reply_cache_scope: str = "conversation"
+    provider_cache_scope: str = "conversation"
+
+    # Phase 3（2026-11-17）：Jev 切割仲裁预留（默认关；无 key 不联网）
+    arbiter_enabled: bool = False
+    arbiter_provider: str = "typesafe"
+    arbiter_base_url: str = "https://api.typesafe.ai/v1"
+    arbiter_model: str = "jev-1.14.0"
+    arbiter_api_key_env: str = "TYPESAFE_API_KEY"
+    arbiter_timeout_ms: int = 3000
+    arbiter_max_calls_per_task: int = 2
+    arbiter_max_input_tokens_per_task: int = 60000
+    arbiter_shadow: bool = True
+    arbiter_choice_points: tuple = ("segment",)
+    arbiter_merge_high: float = 0.7
+    arbiter_merge_low: float = 0.3
+    arbiter_journal: bool = True
     # 低匹配回退（用户裁决 2026-09-12）：上一轮全部碎片上下文压缩 → 本轮前缀
     fsc_fallback_digest: bool = True
     fsc_digest_max_chars: int = 7000
@@ -135,6 +200,75 @@ class EngineConfig:
     # A 期 A3（2026-09-22）：会话窗口预算（估算 token；0=关闭=现状；
     # 会话级可经 context-sources.json 覆盖）——超限按固定优先级确定性裁剪
     context_budget_tokens: int = 0
+    # 上下文基础层（2026-11-09 设计 v0.2；默认全关——不改变现有行为）
+    # 2026-11-17 C 方案：会话级主 transcript（默认 off；Wave 2 接线投影）
+    # 2026-12-11 Q8=B：T1 新机制随默认开（逐轮冻结 + 两级压缩）
+    session_transcript_enabled: bool = True
+    # 批6b-part2b（2026-11-28）：T1 固定层装配（默认 off；等价性通过后再评估开启）
+    context_pipeline_enabled: bool = False
+    # 批6 收尾（2026-11-29）：固定层总预算（估算 token；0=不限；仅 T1 路径生效）
+    context_pipeline_budget_tokens: int = 0
+    # 批6 收尾 2（2026-11-30）：按层 token cap（层名 → 估算 token；空=不限）
+    context_pipeline_layer_caps: dict = field(default_factory=dict)
+    # 2026-11-18：任务收口双写（旁路 closure JSON + T1 叙述；默认 off）
+    closure_enabled: bool = False
+    # 2026-11-20：T1 单元摘要开销上限（速度批次；默认收紧）
+    session_transcript_summary_reply_chars: int = 240
+    session_transcript_tool_refs: int = 3
+    session_transcript_max_chars: int = 0
+    # 2026-11-22 A2b：T1 视图（raw 轻量标签 + unit header）
+    t1_unit_header_policy: str = "non_ok"   # non_ok|all|off
+    t1_raw_labels: bool = True
+    # 2026-11-22 B3：L1 折叠补充（T1 on）
+    fsc_l1_supplement_policy: str = "folded_related"
+    fsc_supplement_max_chars: int = 8000
+    # 2026-12-05：相关性打分（默认全关——旧路径字节不变）
+    fsc_l1_scoring_enabled: bool = False
+    fsc_l1_supplement_single_chars: int = 2000
+    fsc_l1_supplement_budget_ratio: float = 0.30
+    fsc_l1_min_score: float = 0.45
+    fsc_l1_dup_jaccard: float = 0.60
+    fsc_l1_recency_tau: int = 10
+    fsc_l1_scoring_weights: dict = field(default_factory=dict)
+    relevance_idf_enabled: bool = True
+    shared_scoring_enabled: bool = True    # 2026-12-05：依赖/时近两轴不劣于旧，默认开
+    shared_max_chars: int = 2048          # 共享经验段预算（字符；过小会挤掉 pinned）
+    artifact_index_scoring_enabled: bool = True   # 2026-12-05：对照证实引用命中 17.65%→100%
+    session_transcript_checkpoint_enabled: bool = True
+    session_transcript_checkpoint_chars: int = 60000
+    session_transcript_checkpoint_keep_chars: int = 20000
+    # 2026-12-11 T1 两级压缩（常开、无用户开关；数值阈值可调且 >0）
+    t1_round_compress_threshold_tokens: int = 50000
+    t1_global_compress_ratio: float = 0.70
+    t1_compress_keep_tokens: int = 16384
+    # 2026-12-10：完成真实性门（默认开）——execute 任务自动补终态目标验收；
+    # 目标产物缺失/依赖产物自述失败 → 不得 done。回退=False 回到旧语义。
+    completion_gate_enabled: bool = True
+    # 2026-12-10 P1：bash/run_tests/code_mode 产出的新文件登记 manifest
+    external_artifact_tracking_enabled: bool = True
+    # 2026-12-11 P2-D：工作区卫生（默认只报告；block 才开跑前阻断）
+    workspace_hygiene_enabled: bool = True
+    workspace_hygiene_block: bool = False
+    # 2026-11-20：verify 机械验收门槛（默认 off；产物存在 + 可选测试运行）
+    verify_acceptance_enabled: bool = False
+    verify_acceptance_stop_rounds: int = 2   # 连续无新证据轮数 → unproven 早停
+    precheck_gate_enabled: bool = True       # G3：前置 verify 失败 → 下游 blocked（可关闭回退）
+    transcript_enabled: bool = True
+    transcript_shadow: bool = False
+    # 4B-3/最后一轮：LLM 摘要应用档（默认开；失败降级机械）
+    transcript_llm_summary_enabled: bool = True
+    # 4B-3：LLM 摘要影子观测（默认关；只生成 + trace，不替换输入）
+    transcript_llm_summary_shadow: bool = False
+    # 2026-11-14：阶段思维摘要（壳折叠卡头；LLM 失败机械兜底）
+    unit_summary_enabled: bool = True
+    projection_enabled: bool = True
+    # 2026-11-22 P1：T1 路径 projection 真实注入（默认关；仅实验/测试显式开启；
+    # T1 off 仍由 projection_enabled 控制）
+    projection_injection_enabled: bool = False
+    projection_shadow: bool = False
+    prefix_store_enabled: bool = False
+    plan_memo_enabled: bool = False
+    plan_barrier_enabled: bool = False
     # G7 自动压缩（2026-09-26 用户裁决 · 方案 3）：机械链默认开（window−reserve 触发，
     # 滞回至 max(window−2×reserve, window/2)）；LLM 摘要链可选（默认关；失败降级机械）。
     auto_trim_enabled: bool = True

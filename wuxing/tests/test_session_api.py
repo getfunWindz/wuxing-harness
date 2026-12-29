@@ -57,8 +57,8 @@ def test_two_turn_session_context_and_artifacts():
     # 第 2 轮的任一碎片上下文必须含第 1 轮信息（会话段）
     hist2 = eng.llm.histories[n_hist_after_r1:]
     joined = "\n".join(m.get("content", "") for h in hist2 for m in h)
-    assert "[会话历史]" in joined, "第2轮必须注入会话历史段"
-    assert "实现一个函数" in joined, "第1轮输入必须在会话段中"
+    # 2026-12-11 Q8=B：T1 默认开；第 2 轮通过 T1 历史注入第 1 轮输入
+    assert "实现一个函数" in joined, "第1轮输入必须在会话历史（T1）中"
     assert s.round_no == 2
 
 
@@ -107,7 +107,9 @@ def test_session_persists_across_engine_instances():
 def test_session_artifacts_cumulative():
     """交付物累计：会话 artifacts() 跨轮去重累计（每轮独立 workdir 可命中缓存）。"""
     tmp = pathlib.Path(tempfile.mkdtemp())
-    eng = Engine(workdir=tmp, llm=_SessionLlm(), auto_confirm=True)
+    from wuxing.config import EngineConfig
+    eng = Engine(workdir=tmp, llm=_SessionLlm(), auto_confirm=True,
+                 cfg=EngineConfig(speed_tier="normal"))
     s = eng.start_session()
     s.send("任务一")
     s.send("任务二")
@@ -397,3 +399,18 @@ def test_turn_reply_falls_back_when_disabled():
     s.send("实现一个函数")
     row = s.state.turns[-1]
     assert row.get("reply") and "总结回复" not in row["reply"]
+
+
+def test_thoughts_per_round_not_capped():
+    """2026-11-14 用户裁决：历史回看每轮思维链不设上限。"""
+    from wuxing.conversation import ConversationState
+    p = pathlib.Path(tempfile.mkdtemp()) / "conv.jsonl"
+    state = ConversationState(p)
+    thoughts = [{"unit_id": "u", "round": i, "text": f"t{i}"}
+                for i in range(40)]
+    state.append_turn(1, "任务", [], "pending", thoughts=thoughts)
+    assert len(ConversationState(p).turns[0]["thoughts"]) == 40
+    extra = [{"unit_id": "u", "round": 40 + i, "text": f"x{i}"}
+             for i in range(5)]
+    state.rewrite_turn(1, thoughts=extra)
+    assert len(ConversationState(p).turns[0]["thoughts"]) == 45

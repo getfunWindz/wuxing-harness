@@ -25,3 +25,9 @@ wuxing/shell/web/static/next/
 
 # 缓存（不入库；.ruff_cache 自身也带 .gitignore，此行为防御性声明）
 .ruff_cache/
+
+# 部署时由 scripts/domain/deploy.sh 从 public/ 复制生成（不双写）
+site/docs/REMOTE_ACCESS.md
+
+# Rust 构建产物（crates/ workspace）
+crates/target/

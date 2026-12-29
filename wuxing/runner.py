@@ -12,7 +12,7 @@
 import logging
 import pathlib
 
-from wuxing.contracts import contract_check
+from wuxing.contracts import contract_check, extract_requested_paths
 from wuxing.domain_prompts import load_effective
 from wuxing.protocols import UnitResult
 
@@ -49,7 +49,8 @@ class Runner(RunnerContextMixin, RunnerLlmMixin, RunnerRecordsMixin, RunnerTools
                  brain_memory=None, provenance=None, skills=None,
                  shared=None, trace=None, conversation=None,
                  ext_segments=None, skills_disabled=None,
-                 hook_collect=None, state_root=None):
+                 hook_collect=None, state_root=None, transcript=None,
+                 session_transcript=None, brain_gate=None):
         self.cfg = cfg
         self.registry = registry
         self.ws = workspace
@@ -62,6 +63,8 @@ class Runner(RunnerContextMixin, RunnerLlmMixin, RunnerRecordsMixin, RunnerTools
         self.auto_confirm = auto_confirm
         self.reply_cache = reply_cache  # P9 R1：精确键值缓存
         self.brain_memory = brain_memory  # P14：智脑案例归因
+        # P2-C：任务级成功闸（None=直接写——Runner 单测/旧路径兼容）
+        self.brain_gate = brain_gate
         self.provenance = provenance  # 3c：溯源链（Engine 装配）
         self.skills = skills  # SK：SkillRegistry（渐进披露——域详情/技能索引）
         self.shared = shared  # L3：任务级共享区（已完成碎片经验——有向增量注入）
@@ -75,6 +78,10 @@ class Runner(RunnerContextMixin, RunnerLlmMixin, RunnerRecordsMixin, RunnerTools
         self.emit_event = None  # P4 T1：状态机事件发射器（orchestrator 注入）
         # E3-2（P1/H5）：钩子收集器（orchestrator 注入——UserPromptSubmit 注入用）
         self.hook_collect = hook_collect
+        # 2026-11-09 设计 v0.2：任务级 transcript-t2（旁路台账；None=关）
+        self.transcript = transcript
+        # 2026-11-18：会话级 transcript-t1（主、模型可见；None=关）
+        self.session_transcript = session_transcript
         # P4 T1：状态机（idle→thinking→tool_executing→waiting→done/failed）
         self.state = "idle"
         # tools 可为 ToolRegistry（P5 守卫统一挂载）或 list（向后兼容）
@@ -84,6 +91,8 @@ class Runner(RunnerContextMixin, RunnerLlmMixin, RunnerRecordsMixin, RunnerTools
             self.tools = ToolRegistry(tools)
         self._rounds = 0
         self._calls = 0
+        self._prev_prefix_snapshot = None  # P0：单元内实际前缀差异（诊断）
+        self._t1_delta = []  # A3：本单元实际发送的原始消息（最终 attempt）
         self._blocked_tools = []
         self._fake_gate = None
         self._unit_budget = 0  # 域级预算（run_unit 设置——verify 减配）
@@ -187,12 +196,14 @@ class Runner(RunnerContextMixin, RunnerLlmMixin, RunnerRecordsMixin, RunnerTools
         q = _tokens_for_sim(goal_text)
         if not q:
             return whitelist
-        keep = {"delegate", "load_skill",
+        keep = {"delegate", "load_skill", "search_skills", "install_skill",
                 "write_artifact", "write_file",
                 "read_file", "read_dependency"}
         scored, forced = [], []
         for t in whitelist:
-            if t.name() in keep:
+            # MCP 工具经 mcp:* 前缀白名单显式放行——不参与相似度截断
+            # （否则新增内置工具会改变 top-k，静默丢弃 MCP 可达性）
+            if t.name() in keep or getattr(t, "is_mcp", False) is True:
                 forced.append(t)
                 continue
             vt = _tokens_for_sim(t.name() + " " + (t.description() or ""))
@@ -244,7 +255,10 @@ class Runner(RunnerContextMixin, RunnerLlmMixin, RunnerRecordsMixin, RunnerTools
                  resume_session: list | None = None,
                  bypass_confirm: bool = False,
                  continue_from: list | None = None,
-                 cancel=None, llm_candidate: int = 0) -> UnitResult:
+                 cancel=None, llm_candidate: int = 0,
+                 t1_watermark: int | None = None,
+                 supplements=None, verify_paths=None,
+                 verify_plan_unit: str = "") -> UnitResult:
         """P4 T3：resume_session（消息级断点）——从存档历史续跑而非重新开始。
 
         断点语义：历史已含 system/prompt/工具结果 → 模型直接续答；
@@ -256,8 +270,13 @@ class Runner(RunnerContextMixin, RunnerLlmMixin, RunnerRecordsMixin, RunnerTools
         """
         if cancel is not None and cancel.is_set():
             return self._cancelled_unit(unit_id, domain_id)
+        self._t1_delta = []  # A3：每单元重新累计
         self._max_tool_chars = getattr(self.cfg, "context_max_chars", 8192)
         self._cur_params = params  # 智脑分级：粒度数据透传
+        # 4B-1：任务请求产物（软观测）——任务级/碎片级文本各取一次，保序去重
+        requested_paths = extract_requested_paths(
+            "\n".join(str(params.get(key) or "")
+                      for key in ("task", "goal")))
         domain = self.registry.get(domain_id)
         # Q1：模式解析 + 域工具白名单（抽为子步骤——行为不变）
         whitelist, _minimal, _pure, _conv_name = self._resolve_unit_mode(
@@ -273,21 +292,24 @@ class Runner(RunnerContextMixin, RunnerLlmMixin, RunnerRecordsMixin, RunnerTools
             build_prompt,
             build_skill_index_msg,
             project_task_safe,
+            response_suffix,
             system_sections,
             tool_schemas,
         )
         llm = self._llm(domain_id, params.get("fragment_key"), llm_candidate)
         _native = getattr(llm, "supports_native_tools", lambda: True)()
+        _lang = str(getattr(self.cfg, "prompt_language", "zh"))
+        # 心跳（批 1）：极简两分支模式级让位（显式配置不生效——
+        # 需要心跳请用非极简模式；设计 §4.1）
+        _heartbeat = (bool(getattr(self.cfg, "progress_heartbeat_enabled", True))
+                      and not _minimal)
         prompt = build_prompt(domain, params,
                               project_task_safe(params.get("task", ""),
                                                 self.cfg),
                               params.get("deliverables") or [],
-                              # 心跳（批 1）：极简两分支模式级让位（显式配置不生效——
-                              # 需要心跳请用非极简模式；设计 §4.1）
-                              heartbeat=(bool(getattr(
-                                  self.cfg, "progress_heartbeat_enabled", True))
-                                  and not _minimal),
-                              references_text=params.get("references", ""))
+                              heartbeat=_heartbeat,
+                              references_text=params.get("references", ""),
+                              language=_lang)
         # L4 真跑发现：交付物语义注入——模型未知本碎片交付类型→无限探索
         # 重大优化清单 #3：用户自定义域提示词（pure 跳过——fail-visible）
         _custom = None
@@ -316,19 +338,40 @@ class Runner(RunnerContextMixin, RunnerLlmMixin, RunnerRecordsMixin, RunnerTools
                            "addendum": _dp.get("addendum") or ""}
         _sections = system_sections(domain, whitelist, _native,
                                     self._unit_budget, thin=_minimal,
-                                    custom=_custom)
+                                    custom=_custom, language=_lang)
         system_text = "".join(s["text"] for s in _sections)
         # R3-2/T4：模型可见沙箱策略行（字节稳定——同状态逐字节一致）
         system_text += "\n" + policy_line(
             bool(getattr(self.cfg, "sandbox_enabled", True)), self.ws.root,
             mode=str(getattr(self.cfg, "sandbox_mode", "native") or "native"),
             template=str(getattr(self.cfg, "sandbox_container_template", "") or ""))
-        self._tool_schemas = tool_schemas(whitelist)
+        system_text += response_suffix(
+            language=_lang,
+            response_language=str(getattr(
+                self.cfg, "response_language", "auto") or "auto"),
+            response_line=bool(getattr(
+                self.cfg, "response_language_line", True)),
+            concise=bool(getattr(
+                self.cfg, "concise_output_enabled", False)))
+        self._tool_schemas = tool_schemas(whitelist, language=_lang)
         # 批 1：pure 不构建技能索引（不注入——设计 §4.2）
         skill_index_msg = (None if (_pure or "*" in self.skills_disabled)
                            else build_skill_index_msg(
                                self.skills,
-                               disabled=self.skills_disabled))
+                               disabled=self.skills_disabled,
+                               max_chars=int(getattr(
+                                   self.cfg, "skill_index_max_chars", 8000)
+                                   or 0)))
+        if skill_index_msg is not None and self.trace is not None:
+            try:
+                _txt = str(skill_index_msg.get("content", ""))
+                _cnt = sum(1 for _ln in _txt.splitlines()
+                           if _ln.startswith("- ") and "未列出" not in _ln)
+                self.trace.log("skill_index", unit_id, domain_id,
+                               chars=len(_txt), skills=_cnt,
+                               **self._trace_fields())
+            except Exception as exc:
+                logger.debug("skill_index trace 失败（忽略）：%s", exc)
         # E2-1：扩展提示词段（按单元域过滤；pure 不注入——同技能索引纪律）
         ext_seg_msg = None
         _seg_parts: list = []
@@ -350,11 +393,139 @@ class Runner(RunnerContextMixin, RunnerLlmMixin, RunnerRecordsMixin, RunnerTools
                     except Exception as exc:
                         logger.debug("扩展提示词事件记录失败（观测不阻断）：%s", exc)
         # Q1：消息装配（抽为子步骤——行为不变）
+        _failure_context = str((params or {}).get("failure_context") or "")
         self._messages, _sizes, _src = self._build_unit_messages(
             unit_id, prompt, system_text,
             conv_name=_conv_name, resume_session=resume_session,
             continue_from=continue_from, skill_index_msg=skill_index_msg,
-            ext_seg_msg=ext_seg_msg, pure=_pure, domain_id=domain_id)
+            ext_seg_msg=ext_seg_msg, pure=_pure, domain_id=domain_id,
+            failure_context=_failure_context, t1_watermark=t1_watermark,
+            supplements=supplements, verify_paths=verify_paths,
+            verify_plan_unit=verify_plan_unit,
+            shared_deps=tuple((params or {}).get("deps") or ()),
+            shared_paths=(tuple(verify_paths or ())
+                          + tuple((params or {}).get("deliverables") or ())))
+        if _failure_context and self.trace is not None:
+            self.trace.log("failure_context_injected", unit_id, domain_id,
+                           chars=len(_failure_context),
+                           **self._trace_fields())
+
+        # 2026-11-20：T1 注入面清单（监听；不注入 render）
+        _t1_manifest = getattr(self, "_t1_manifest", None)
+        if _t1_manifest is not None:
+            if self.trace is not None:
+                self.trace.log(
+                    "session_transcript_t1_manifest", unit_id, domain_id,
+                    total_tokens=_t1_manifest.total_tokens,
+                    layers=dict(_t1_manifest.layer_sizes),
+                    omitted=list(_t1_manifest.omitted),
+                    prefix_fp=_t1_manifest.prefix_fp,
+                    **self._trace_fields())
+            _emit_manifest = getattr(self, "emit_event", None)
+            if _emit_manifest is not None:
+                try:
+                    from wuxing.events import ContextManifestReady
+                    _emit_manifest(ContextManifestReady(
+                        unit_id=unit_id, domain_id=domain_id,
+                        profile=_t1_manifest.profile,
+                        prefix_fp=_t1_manifest.prefix_fp,
+                        total_tokens=_t1_manifest.total_tokens,
+                        omitted=list(_t1_manifest.omitted),
+                        retrieval=list(_t1_manifest.retrieval),
+                        layer_sizes=dict(_t1_manifest.layer_sizes)))
+                except Exception as exc:
+                    # 观测事件失败不阻断装配
+                    logger.debug("T1 manifest 事件发送失败：%s", exc)
+
+        # 2026-11-09 设计 v0.2：projection 影子对比 / opt-in 装配（默认关）
+        # 2026-11-22 P1：T1 active 默认退出真实注入（连构建都不做）；仅显式
+        # projection_injection_enabled=True 或 projection_shadow=True 才构建。
+        _proj_shadow = bool(getattr(self.cfg, "projection_shadow", False))
+        _proj_enabled = bool(getattr(self.cfg, "projection_enabled", False))
+        _t1_active = (self.session_transcript is not None
+                      and bool(getattr(
+                          self.cfg, "session_transcript_enabled", False)))
+        _t1_inject = bool(getattr(
+            self.cfg, "projection_injection_enabled", False))
+        if (_t1_active and not _t1_inject and not _proj_shadow
+                and _proj_enabled):
+            # 默认 T1 路径：只观测，不构建 projection（省掉无用装配）。
+            if self.trace is not None:
+                self.trace.log("projection_observe_only", unit_id, domain_id,
+                               reason="session_transcript_t1",
+                               **self._trace_fields())
+        elif _proj_shadow or _proj_enabled:
+            _skip = bool(resume_session or continue_from)
+            if _skip and domain_id in ("plan", "execute") \
+                    and self.trace is not None:
+                self.trace.log("projection_skipped", unit_id, domain_id,
+                               reason="resume_or_continue",
+                               **self._trace_fields())
+            _projected = self._build_projected_messages(
+                unit_id=unit_id, domain_id=domain_id, prompt=prompt,
+                system_text=system_text, skill_index_msg=skill_index_msg,
+                params=params, old_messages=self._messages, skip=_skip,
+                heartbeat=_heartbeat)
+            if _projected is not None:
+                _pmsgs, _pres, _pman = _projected
+                # F5（2026-11-30，用户裁决 A）：manifest 仅在无 unit 层时注入；
+                # 有 unit 时跳过（保持 unit/tail 位置与缓存），projection 为过渡路径。
+                if not int(_pres.layer_sizes.get("unit") or 0):
+                    _pmsgs = _pmsgs + [{"role": "user",
+                                        "content": _pman.render()}]
+                if _proj_shadow and self.trace is not None:
+                    from wuxing.projection import compare_projections
+                    self.trace.log(
+                        "projection_compare", unit_id, domain_id,
+                        **compare_projections(
+                            self._messages, _pmsgs,
+                            layer_sizes=_pres.layer_sizes,
+                            prefix_fp=_pres.prefix_fp, manifest=_pman),
+                        **self._trace_fields())
+                if _proj_enabled and not _skip:
+                    if _t1_active and not _t1_inject:
+                        # 影子模式：T1 active 仍只观测，不注入。
+                        if self.trace is not None:
+                            self.trace.log("projection_observe_only", unit_id,
+                                           domain_id,
+                                           reason="session_transcript_t1",
+                                           **self._trace_fields())
+                    else:
+                        self._messages = _pmsgs
+                        if self.trace is not None:
+                            self.trace.log("projection_applied", unit_id,
+                                           domain_id,
+                                           layers=_pres.layer_sizes,
+                                           prefix_fp=_pres.prefix_fp,
+                                           omitted=_pres.omitted,
+                                           **self._trace_fields())
+
+        # 2026-11-09 设计 v0.2：影子投影观测（默认关；不改变 self._messages）
+        if getattr(self.cfg, "transcript_shadow", False) and self.trace is not None:
+            try:
+                from wuxing.projection import shadow_report
+                _skill_text = (str(skill_index_msg.get("content", ""))
+                               if skill_index_msg else "")
+                _history_text = next(
+                    (str(m.get("content", "")) for m in self._messages
+                     if str(m.get("content", "")).startswith("[会话历史]")), "")
+                _digest_text = next(
+                    (str(m.get("content", "")) for m in self._messages
+                     if str(m.get("content", "")).startswith("[上一轮碎片上下文]")), "")
+                _shared_text = next(
+                    (str(m.get("content", "")) for m in self._messages
+                     if str(m.get("content", "")).startswith("[同任务已完成碎片的经验]")), "")
+                _rep = shadow_report(
+                    system_text=system_text, skill_text=_skill_text,
+                    history_text=_history_text, digest_text=_digest_text,
+                    shared_text=_shared_text, prompt_text=prompt,
+                    profile=("execute" if domain_id == "execute"
+                             else domain_id))
+                self.trace.log("projection_shadow", unit_id, domain_id,
+                               **{k: v for k, v in _rep.items() if k != "profile"},
+                               **self._trace_fields())
+            except Exception as exc:
+                logger.debug("影子投影记录失败（观测不阻断）：%s", exc)
 
         # E3-2（P1/H5）：UserPromptSubmit 注入点——发射事件 + 收集 additional_context
         # （尾插用户消息——系统段/历史段前缀不变，缓存友好）
@@ -405,7 +576,8 @@ class Runner(RunnerContextMixin, RunnerLlmMixin, RunnerRecordsMixin, RunnerTools
                                **self._trace_fields())
             return UnitResult(unit_id=unit_id, domain_id=domain_id,
                               status="needs_confirm",
-                                  error="confirm: waiting for user")
+                              error="confirm: waiting for user",
+                              t1_delta=list(getattr(self, "_t1_delta", [])))
 
         # Q1：单元运行态初始化（抽为子步骤——行为不变）
         artifacts, logs = self._init_unit_runtime(
@@ -424,7 +596,18 @@ class Runner(RunnerContextMixin, RunnerLlmMixin, RunnerRecordsMixin, RunnerTools
             # P4 T3：断点续跑场景跳过首轮缓存查询（续跑 ≠ 新任务）
             cache_key = None
             if self.reply_cache is not None and self._rounds == 1 and not resume_session:
-                cache_key = f"{domain_id}|{prompt}"
+                _conv = getattr(self, "conversation", None)
+                _path = getattr(_conv, "path", None) if _conv is not None else None
+                if str(getattr(self.cfg, "reply_cache_scope",
+                               "conversation")) == "workspace":
+                    _scope = ""
+                elif _path:
+                    from wuxing.task_identity import conversation_id
+                    _scope = conversation_id(_path)
+                else:
+                    _scope = ""  # headless：沿用旧共享键（无前缀，兼容历史缓存）
+                cache_key = (f"{_scope}|{domain_id}|{prompt}" if _scope
+                             else f"{domain_id}|{prompt}")
                 cached = self.reply_cache.get(cache_key)
                 if cached is None:
                     # P1 T3（债 4）：R3 语义检索——精确 miss 后高相似复用（微漂移）
@@ -459,6 +642,12 @@ class Runner(RunnerContextMixin, RunnerLlmMixin, RunnerRecordsMixin, RunnerTools
                     self._transition("failed", unit_id, domain_id)
                     return self._provider_failure(unit_id, domain_id, artifacts,
                                                   logs, llm, params, e)
+            # 2026-11-09 设计 v0.2：assistant 条目（含工具调用结构；默认关）
+            if self.transcript is not None:
+                self.transcript.assistant(
+                    unit_id=unit_id, round=self._rounds,
+                    text=str(getattr(out, "text", out) or ""),
+                    tool_calls=getattr(out, "tool_calls", None) or ())
             # 壳 P1 对齐项⑤：进度心跳——解析模型自报进度 → progress 事件
             self._emit_progress_reports(unit_id, domain_id, out)
             # Task 4-1：最后一次助手文本——工具轮携带文本也算（真实模型常同轮
@@ -517,18 +706,29 @@ class Runner(RunnerContextMixin, RunnerLlmMixin, RunnerRecordsMixin, RunnerTools
                 return self._pause_for_answer(unit_id, domain_id, artifacts,
                                               logs, last_reply)
             claim_report: list = []
+            request_report: list = []
             verdict = contract_check(domain, contract_out, unit_id, artifacts,
                                      logs, self._write_ok, self._read_ok,
                                      ws=self.ws,
                                      deliverables=self._deliverables,
                                      require_run=self._require_run,
                                      run_ok=self._run_ok,
-                                     claim_report=claim_report)
+                                     claim_report=claim_report,
+                                     requested_paths=requested_paths,
+                                     request_report=request_report)
             # L1-1：契约判定 trace（每轮——评测归因：收敛轮次/失败轮次)
             if self.trace is not None:
                 self.trace.log("contract_check", unit_id, domain_id,
                                round=self._rounds, passed=verdict is not None,
                                **self._trace_fields())
+            # 2026-11-20：verify 机械验收门槛（flag off 时零行为）
+            # 2026-12-10：终态目标 verify 的 `require_acceptance` 不受档位开关限制
+            if self._acceptance_gate_enabled(domain_id, params):
+                verdict = self._gate_verify_acceptance(
+                    unit_id, domain_id, params, verdict)
+                if str(getattr(self, "_fail_reason", "")).startswith(
+                        "contract: acceptance"):
+                    break
             # O3/C1（软观测）：声称-交付物一致性——通过后留痕 + 一次性提醒
             # （不驳回；数据积累后定硬档——O3-D1）
             if verdict is not None and claim_report:
@@ -544,6 +744,21 @@ class Runner(RunnerContextMixin, RunnerLlmMixin, RunnerRecordsMixin, RunnerTools
                         "content": ("[契约] 以下声称产物未检出："
                                     + "、".join(f"`{p}`" for p in claim_report)
                                     + "——请补写文件或更正声称。")})
+            # 4B-1（软观测）：任务请求产物缺失——trace 每次、提醒一次（不驳回）
+            if verdict is not None and request_report:
+                if self.trace is not None:
+                    self.trace.log("request_mismatch", unit_id, domain_id,
+                                   round=self._rounds,
+                                   requested=list(requested_paths),
+                                   missing=list(request_report),
+                                   **self._trace_fields())
+                if not self._request_nudge:
+                    self._request_nudge = True
+                    self._messages.append({
+                        "role": "user",
+                        "content": ("[契约] 任务请求的以下产物未检出："
+                                    + "、".join(f"`{p}`" for p in request_report)
+                                    + "——请补写文件或说明差异。")})
             # 真测缺陷（RT5）：要求运行测试但无成功物证 → 明确提醒（
             # 模型可见；一次）——防「未跑测试也声明完成」的假收敛
             if (verdict is None and self._require_run and not self._run_ok
@@ -616,6 +831,7 @@ class Runner(RunnerContextMixin, RunnerLlmMixin, RunnerRecordsMixin, RunnerTools
                 verdict.metrics["memory"] = dict(self._mem_meta)
                 verdict.deliverables = list(self._deliverables)
                 verdict.reply = last_reply  # Task 4-1：模型总体回复（会话行/卡片数据面）
+                verdict.t1_delta = list(getattr(self, "_t1_delta", []))
                 if self._semantic_hit_used:
                     self._cache_breakdown["semantic_ok"] += 1
                 verdict.metrics["cache_breakdown"] = dict(self._cache_breakdown)
@@ -629,6 +845,7 @@ class Runner(RunnerContextMixin, RunnerLlmMixin, RunnerRecordsMixin, RunnerTools
                     self._session.append(round_no=self._rounds, state="done",
                                          messages=[], status="ok")
                 self._shared_record(unit_id, params, verdict)
+                self._emit_unit_summary(unit_id, domain_id)
                 self._maybe_cleanup()  # E3-5（CU10）：收口清理（debounce）
                 return verdict
         # 预算/轮数耗尽 → failed（P1 直接标记；P6 接 Repairer 降级链）
@@ -642,7 +859,8 @@ class Runner(RunnerContextMixin, RunnerLlmMixin, RunnerRecordsMixin, RunnerTools
         _cls, _msg = self._exit_failure()
         res = UnitResult(unit_id=unit_id, domain_id=domain_id, status="failed",
                          artifacts=artifacts, logs=logs, reply=last_reply,
-                         error=_msg, failure_class=_cls)
+                         error=_msg, failure_class=_cls,
+                         t1_delta=list(getattr(self, "_t1_delta", [])))
         self._shared_record(unit_id, params, res)
         res.metrics = self._unit_metrics(llm)
         res.metrics["memory"] = dict(getattr(self, "_mem_meta", {}))
@@ -651,5 +869,6 @@ class Runner(RunnerContextMixin, RunnerLlmMixin, RunnerRecordsMixin, RunnerTools
         self._brain_record(unit_id, domain_id, llm, success=False, error=res.error,
                            logs=logs, fragment_key=params.get("fragment_key"))
         self._provenance_record(unit_id, params, domain_id, llm, "failed", artifacts)
+        self._emit_unit_summary(unit_id, domain_id)
         self._maybe_cleanup()  # E3-5（CU10）：收口清理（debounce）
         return res

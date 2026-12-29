@@ -136,6 +136,29 @@ function check(name, ok, detail) {
   check("2b chip 更新为极简·纯净（会话级来源生效）",
     info.chip.includes("极简·纯净"), info.chip);
 
+  // —— 断言 2c：工作形式二级菜单（档位 + 自动升档；2026-11-23） ——
+  await mouseClick('[data-st="mode-chip"]');
+  await sleep(300);
+  const tierMenu = await page.evaluate(() => {
+    const menu = document.querySelector('[data-st="tier-menu"]');
+    const opts = [...document.querySelectorAll('[data-st^="tier-pick:"]')]
+      .map((e) => e.getAttribute("data-st"));
+    const auto = document.querySelector('[data-st="tier-auto"]');
+    return { text: menu?.textContent || "", opts, auto: !!auto && auto.checked };
+  });
+  check("2c 二级菜单：工作形式 + fast/normal/max + 自动升档",
+    tierMenu.text.length > 0 && tierMenu.opts.length === 3 && tierMenu.auto,
+    tierMenu);
+  await mouseClick('[data-st="tier-pick:max"]');
+  await sleep(900);
+  const tierCfg = fs.existsSync(CFG) ? fs.readFileSync(CFG, "utf8") : "";
+  check("2d 档位切换落盘 speed_tier=max",
+    /"speed_tier"\s*:\s*"max"/.test(tierCfg), tierCfg.slice(0, 200));
+  await mouseClick('[data-st="tier-pick:fast"]');
+  await sleep(700);
+  await mouseClick('[data-st="mode-chip"]');
+  await sleep(200);
+
   // —— 断言 3：提交任务 → trace 判定 pure（无技能索引 + 工具 ⊆ 核心集） ——
   await page.click(".hero-text");
   await page.type(".hero-text", "纯模式演示任务");
@@ -199,6 +222,17 @@ function check(name, ok, detail) {
 
   // —— 断言 6：设置中心切默认（极简·纯净）→ 新会话按新默认 ——
   await openModesSettings();
+  const tierField = await page.evaluate(() => {
+    const sel = document.querySelector('[data-st="field:speed_tier"]');
+    return {
+      present: !!sel,
+      options: sel ? [...sel.querySelectorAll("option")].map((o) => o.value) : [],
+      auto: !!document.querySelector('[data-st="field:auto_tier"]'),
+    };
+  });
+  check("6a 设置中心模式区含速度档位/自动升档（下拉无别名）",
+    tierField.present && tierField.auto
+      && tierField.options.join(",") === "fast,normal,max", tierField);
   await page.select('[data-st="field:mode_default"]', "minimal-pure");
   await sleep(900);
   const cfgText = fs.existsSync(CFG) ? fs.readFileSync(CFG, "utf8") : "";

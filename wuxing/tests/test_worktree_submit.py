@@ -114,8 +114,8 @@ def test_submit_isolated_end_to_end(tmp_path):
             / "task_state.json").is_file()
     assert not (wt / ".wuxing" / "runs").exists()
     # 交付物落 worktree
-    assert (wt / "mock-plan.md").is_file()
-    assert not (ws_dir / "mock-plan.md").exists()
+    assert (wt / "mock-result.md").is_file()
+    assert not (ws_dir / "mock-result.md").exists()
     # W2：终态后保留（等用户 Apply/丢弃）
     assert wt.is_dir()
 
@@ -158,7 +158,7 @@ def test_shared_submit_unaffected(tmp_path):
     assert rec.isolated is False and rec.worktree_path == ""
     _wait(mgr, run_id)
     assert not (ws_dir / ".wuxing" / "worktrees").exists()
-    assert (ws_dir / "mock-plan.md").is_file()   # 直接落主工作区
+    assert (ws_dir / "mock-result.md").is_file()   # 直接落主工作区
 
 
 def test_recovery_engine_routes_to_worktree(tmp_path):
@@ -221,18 +221,18 @@ def test_worktree_review_apply_discard(tmp_path):
     rv = mgr.worktree_review(run_id)
     assert rv["path"] == rec.worktree_path
     paths = [f["path"] for f in rv["files"]]
-    assert "mock-plan.md" in paths
-    assert "mock-plan.md" in rv["diff"]
+    assert "mock-result.md" in paths
+    assert "mock-result.md" in rv["diff"]
     assert not any(p.startswith(".wuxing") for p in paths)
     # Apply：主检出生效；worktree 保留（用户仍可丢弃）
     out = mgr.worktree_apply(run_id)
     assert out["ok"] is True and out["files"] >= 1
-    assert (ws_dir / "mock-plan.md").is_file()
-    assert (wt / "mock-plan.md").is_file()
+    assert (ws_dir / "mock-result.md").is_file()
+    assert (wt / "mock-result.md").is_file()
     # Discard：worktree 移除；主检出成果保留
     mgr.worktree_discard(run_id)
     assert not wt.exists()
-    assert (ws_dir / "mock-plan.md").is_file()
+    assert (ws_dir / "mock-result.md").is_file()
     with pytest.raises(NotFoundError):
         mgr.worktree_review(run_id)
 
@@ -253,3 +253,33 @@ def test_worktree_actions_reject_shared_run(tmp_path):
         mgr.worktree_apply(run_id)
     with pytest.raises(NotFoundError):
         mgr.worktree_discard(run_id)
+
+
+def test_worktree_review_overlap_and_conflict_apply(tmp_path):
+    """跨 run：重叠可见；先 apply 后另一 run 预检冲突；apply 失败 loud；可丢弃。"""
+    ws_dir = tmp_path / "ws"
+    ws_dir.mkdir()
+    _init_repo(ws_dir)
+    mgr = EngineManager(max_concurrent=8, max_parallel_runs_per_ws=3)
+    ws = mgr.open_workspace(str(ws_dir), auto_confirm=True)["id"]
+    r1 = mgr.submit(ws, "写一篇请假邮件", session="conversation-a.jsonl",
+                    isolate_run=True)
+    _wait(mgr, r1)
+    r2 = mgr.submit(ws, "写一篇请假邮件", session="conversation-b.jsonl",
+                    isolate_run=True)
+    _wait(mgr, r2)
+    rv = mgr.worktree_review(r2)
+    assert rv["applicable"] is True
+    assert any(o["run_id"] == r1 for o in rv["overlaps"]), rv
+    wt2 = pathlib.Path(mgr._runs[r2].worktree_path)
+    mgr.worktree_apply(r1)
+    assert (ws_dir / "mock-result.md").is_file()
+    rv2 = mgr.worktree_review(r2)
+    assert rv2["applicable"] is False
+    assert any(c["path"] == "mock-result.md" for c in rv2["conflicts"]), rv2
+    with pytest.raises(ValueError, match="应用失败"):
+        mgr.worktree_apply(r2)
+    assert (ws_dir / "mock-result.md").is_file()   # 主检出未被覆盖
+    mgr.worktree_discard(r2)
+    assert mgr._runs[r2].worktree_path == ""
+    assert not wt2.exists()

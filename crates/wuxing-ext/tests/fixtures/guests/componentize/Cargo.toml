@@ -1,0 +1,7 @@
+[package]
+name = "wuxing-ext-fixture-componentize"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+wit-component = "0.264"

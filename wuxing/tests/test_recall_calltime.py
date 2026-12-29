@@ -39,13 +39,13 @@ class _Shared:
     def __init__(self):
         self.calls = []
 
-    def for_next(self, unit_id):
+    def for_next(self, unit_id, **kwargs):
         self.calls.append(unit_id)
         return "[碎片 F-0000 plan/ok 经验]\n旧经验正文"
 
 
 def _mk(tmp_path):
-    cfg = EngineConfig()
+    cfg = EngineConfig(projection_enabled=False, )
     ws = Workspace(pathlib.Path(tmp_path))
     llm = _CaptureLlm()
     r = Runner(cfg, DomainRegistry(cfg), ws, llm, load_tools(ws))

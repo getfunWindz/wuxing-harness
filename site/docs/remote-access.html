@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>远程接入指南 · 无形灵感分享</title>
+<meta name="description" content="WUXING 远程接入：LAN、Tailscale、Cloudflare Tunnel、frp 的选型、令牌纪律与故障排查；自建自用说明，本站不提供公共接入服务。">
+<meta name="theme-color" content="#1f5f4b">
+<link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+<header class="site">
+  <div class="wrap">
+    <span class="brand">无形灵感分享<small>WUXING</small></span>
+    <nav><a href="../">首页</a><a href="../downloads/">下载</a><a href="./">文档</a></nav>
+  </div>
+</header>
+<main class="wrap">
+  <h1>远程接入指南</h1>
+  <p class="lede">目标：手机在任何网络下都能连到你自己机器上的 harness，并且只有你能连。</p>
+  <p class="note">本文是自建自用说明；本站不提供公共接入服务，也不托管任何 harness 实例。</p>
+
+  <h2>1. 通路选型</h2>
+  <table>
+    <tr><th>通路</th><th>适用</th><th>代价</th></tr>
+    <tr><td>LAN</td><td>同一 WiFi 内调试</td><td>明文 HTTP，仅限可信网络</td></tr>
+    <tr><td>Tailscale</td><td>跨网络日常使用</td><td>需装客户端；免费档够用</td></tr>
+    <tr><td>Cloudflare Tunnel</td><td>浏览器直达、不装客户端</td><td>依赖域名；境内边缘延迟较高</td></tr>
+    <tr><td>frp + VPS</td><td>需要固定公网入口</td><td>自备 VPS 与证书</td></tr>
+  </table>
+
+  <h2>2. 带令牌启动服务</h2>
+<pre>export WUXING_SHELL_TOKEN=$(python -c "import secrets;print(secrets.token_urlsafe(32))")
+wuxing shell serve --host 0.0.0.0
+# 首次访问 http://&lt;地址&gt;:8723/?token=&lt;令牌&gt; 换取 HttpOnly cookie</pre>
+
+  <h2>3. 令牌纪律</h2>
+  <ul>
+    <li>解析顺序：显式参数 &gt; 环境变量 <code>WUXING_SHELL_TOKEN</code> &gt; 凭据存储。</li>
+    <li>通行方式：<code>Authorization: Bearer</code> / <code>X-Wuxing-Token</code> 头 / <code>wuxing_session</code> cookie。</li>
+    <li>不进仓库、不进日志、不进截图；失败限速 10 次/60 秒后返回 429。</li>
+    <li>吊销：换令牌重启服务，旧 cookie 立即失效。</li>
+  </ul>
+
+  <h2>4. 白名单</h2>
+  <p>绑定 <code>0.0.0.0</code> 时必须配 <code>shell_allow_hosts</code> / <code>shell_allow_origins</code>；绑定具体地址时该地址自动纳入白名单。公开域名要显式写进白名单。</p>
+
+  <h2>5. 故障排查</h2>
+  <ul>
+    <li>连不上：先确认服务在跑、端口可达（<code>curl -I http://&lt;地址&gt;:8723/</code>）。</li>
+    <li>403：Host / Origin 不在白名单，或令牌缺失。</li>
+    <li>429：失败次数触发限速，等 60 秒再试。</li>
+    <li>隧道通了但页面异常：不要用「环回 origin + 临时隧道」组合——环回不装令牌守卫。</li>
+  </ul>
+
+  <p class="note">完整版（各通路逐步配置与已知限制）：<a href="REMOTE_ACCESS.md">REMOTE_ACCESS.md</a></p>
+</main>
+<footer class="site">
+  <div class="wrap">
+    <span>© 2026 无形灵感分享 · getfunwindz.com</span>
+    <span>个人项目站点 · 非经营性</span>
+    <!-- ICP备案号：上线后填写；公安备案号：公安备案通过后填写 -->
+  </div>
+</footer>
+</body>
+</html>

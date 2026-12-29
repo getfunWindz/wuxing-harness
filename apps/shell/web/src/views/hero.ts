@@ -50,36 +50,48 @@ function createLogo(): SVGElement {
     for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
     return node;
   };
+  const INK = "#23211e";
+  const CINNABAR = "#a53f33";
+  const PETAL = "M0 -2 C -7 -5 -9 -13 -4 -18 C 1 -22 8 -18 8 -11 C 8 -5 4 -2 0 -2 Z";
   const svg = el("svg", { viewBox: "0 0 120 120", width: "96", height: "96", "aria-hidden": "true" });
-  svg.appendChild(el("path", { d: "M 8 116 C 26 104 30 92 44 80 C 56 70 54 60 64 50 C 76 38 90 32 112 28", fill: "none", stroke: "#23211e", "stroke-width": "5", "stroke-linecap": "round" }));
-  svg.appendChild(el("path", { d: "M 8 116 C 18 110 24 102 28 94", fill: "none", stroke: "#23211e", "stroke-width": "2.6", "stroke-linecap": "round" }));
-  svg.appendChild(el("path", { d: "M 48 76 C 42 68 34 64 22 62", fill: "none", stroke: "#23211e", "stroke-width": "2.6", "stroke-linecap": "round" }));
-  svg.appendChild(el("path", { d: "M 76 40 C 80 30 88 26 100 26", fill: "none", stroke: "#23211e", "stroke-width": "2.2", "stroke-linecap": "round" }));
-  const main = el("g", { transform: "translate(88,42)" });
-  for (let k = 0; k < 5; k++) {
-    const petal = el("ellipse", { cx: "0", cy: "-12.5", rx: "6.4", ry: "9", fill: "#a53f33" });
-    if (k > 0) petal.setAttribute("transform", `rotate(${k * 72} 0 0)`);
-    main.appendChild(petal);
+
+  for (const d of [
+    "M12 110 C30 98 36 86 52 76 C66 67 68 54 80 44 C89 36 96 31 104 27",
+    "M12 110 C22 104 28 97 33 89",
+    "M52 76 C46 70 40 67 31 65",
+    "M80 44 C78 35 82 29 90 25",
+  ]) {
+    svg.appendChild(el("path", { d, fill: "none", stroke: INK,
+      "stroke-width": d.startsWith("M12 110 C30") ? "5.2" : d.startsWith("M12 110 C22") ? "2.4" : d.startsWith("M52 76") ? "2.2" : "1.8",
+      "stroke-linecap": "round" }));
   }
-  const stamens = el("g", { stroke: "#23211e", "stroke-width": "0.9", fill: "none" });
-  const stamenPaths = ["M 0 -1.5 L 0 -8", "M 1.8 -0.8 L 6.8 -3.6", "M 1 1.8 L 4.8 5.6", "M -1 1.8 L -4.8 5.6", "M -1.8 -0.8 L -6.8 -3.6"];
-  for (const d of stamenPaths) stamens.appendChild(el("path", { d }));
-  main.appendChild(stamens);
-  const dots = el("g", { fill: "#23211e" });
-  const dotPos: ReadonlyArray<readonly [string, string]> = [["0", "-8"], ["6", "-3.2"], ["3.7", "5"], ["-3.7", "5"], ["-6", "-3.2"]];
-  for (const [cx, cy] of dotPos) dots.appendChild(el("circle", { cx, cy, r: "1.05" }));
-  main.appendChild(dots);
-  svg.appendChild(main);
-  const side = el("g", { transform: "translate(42,68) rotate(-30)" });
-  for (let k = 0; k < 3; k++) {
-    const petal = el("ellipse", { cx: "0", cy: "-9.5", rx: "5.8", ry: "7.6", fill: "#b25056" });
-    if (k > 0) petal.setAttribute("transform", `rotate(${k * 120} 0 0)`);
-    side.appendChild(petal);
-  }
-  side.appendChild(el("circle", { cx: "0", cy: "0", r: "2.1", fill: "#23211e" }));
-  svg.appendChild(side);
-  svg.appendChild(el("circle", { cx: "102", cy: "24", r: "3", fill: "#a53f33" }));
-  svg.appendChild(el("circle", { cx: "20", cy: "60", r: "2.6", fill: "#a53f33" }));
+
+  const flower = (cx: number, cy: number, rot: number, scale: number,
+                   fill: string, stamens: boolean): SVGElement => {
+    const g = el("g", { transform: `translate(${cx} ${cy}) rotate(${rot}) scale(${scale})` });
+    for (let k = 0; k < 5; k += 1) {
+      const petal = el("path", { d: PETAL, fill });
+      if (k > 0) petal.setAttribute("transform", `rotate(${k * 72})`);
+      g.appendChild(petal);
+    }
+    if (stamens) {
+      for (const d of ["M0 -1.5 L0 -8", "M1.6 -0.6 L6.2 -3.4", "M1 1.6 L4.6 5",
+                       "M-1 1.6 L-4.6 5", "M-1.6 -0.6 L-6.2 -3.4"]) {
+        g.appendChild(el("path", { d, fill: "none", stroke: INK, "stroke-width": "0.9" }));
+      }
+      for (const [px, py] of [["0", "-8"], ["6.2", "-3.4"], ["4.6", "5"],
+                              ["-4.6", "5"], ["-6.2", "-3.4"]]) {
+        g.appendChild(el("circle", { cx: px ?? "0", cy: py ?? "0", r: "1.1", fill: INK }));
+      }
+    } else {
+      g.appendChild(el("circle", { cx: "0", cy: "0", r: "2.2", fill: INK }));
+    }
+    return g;
+  };
+  svg.appendChild(flower(82, 40, -10, 1, CINNABAR, true));
+  svg.appendChild(flower(38, 76, 22, 0.68, "#b25056", false));
+  svg.appendChild(el("circle", { cx: "104", cy: "24", r: "2.4", fill: CINNABAR }));
+  svg.appendChild(el("circle", { cx: "24", cy: "62", r: "2", fill: CINNABAR }));
   return svg;
 }
 

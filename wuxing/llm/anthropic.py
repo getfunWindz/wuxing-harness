@@ -9,7 +9,9 @@ from wuxing.llm.base import BaseLlmProvider
 
 class AnthropicProvider(BaseLlmProvider):
     def __init__(self, model="claude-sonnet-4-5", base_url="https://api.anthropic.com/v1",
-                 api_key=None, timeout=60.0, max_retries=2, _http=None, headers=None):
+                 api_key=None, timeout=60.0, max_retries=2, _http=None, headers=None,
+                 temperature=None, max_tokens=None, context_window=None,
+                 explicit=None):
         super().__init__(max_retries=max_retries)
         self.model = model
         self.base_url = base_url.rstrip("/")
@@ -17,14 +19,22 @@ class AnthropicProvider(BaseLlmProvider):
         self.timeout = timeout
         self._http = _http or requests
         self._headers = dict(headers or {})  # 中转站网关自定义头（claude-cli UA 等）
+        self._temperature = temperature  # None = 省略（厂商默认）
+        self._max_tokens = max_tokens
+        self.context_window = context_window
+        self._explicit = dict(explicit or {})
 
     def name(self): return f"anthropic:{self.model}"
 
     def spec(self):
         ref = getattr(self, "_credential_ref", None)
-        if self.base_url != "https://api.anthropic.com/v1" or self._headers or ref:
+        keys = ("context_window", "max_tokens", "temperature", "reasoning_effort")
+        extra = {k: self._explicit[k] for k in keys if k in self._explicit}
+        if (self.base_url != "https://api.anthropic.com/v1" or self._headers
+                or ref or extra):
             return {"type": "anthropic", "model": self.model, "base_url": self.base_url,
                     **({"headers": dict(self._headers)} if self._headers else {}),
+                    **extra,
                     **({"credential_ref": str(ref)} if ref else {})}
         return f"anthropic:{self.model}"
 
@@ -54,6 +64,39 @@ class AnthropicProvider(BaseLlmProvider):
         if out:
             out[-1]["cache_control"] = {"type": "ephemeral"}
         return out
+
+    @staticmethod
+    def _with_last_message_cache(payload: dict) -> None:
+        """在最后一条 user/tool_result 消息上打 cache_control（会话历史缓存）。
+
+        Anthropic 的前缀缓存需要显式断点；system/工具之外，最后一条消息是
+        历史增长的边界。只复制被修改的消息，避免改动调用方传入的 dict。
+        """
+        messages = payload.get("messages") or []
+        if not messages:
+            return
+        last = messages[-1]
+        if not isinstance(last, dict) or last.get("role") != "user":
+            return
+        content = last.get("content")
+        marker = {"type": "ephemeral"}
+        if isinstance(content, str):
+            patched = [{"type": "text", "text": content,
+                        "cache_control": marker}]
+        elif isinstance(content, list) and content:
+            patched = [dict(block) if isinstance(block, dict) else block
+                       for block in content]
+            block = patched[-1]
+            if not isinstance(block, dict):
+                return
+            if block.get("type") not in ("text", "tool_result", "image"):
+                return
+            block["cache_control"] = marker
+        else:
+            return
+        messages = list(messages)
+        messages[-1] = {**last, "content": patched}
+        payload["messages"] = messages
 
     @staticmethod
     def _parse_content(blocks: list):
@@ -92,10 +135,15 @@ class AnthropicProvider(BaseLlmProvider):
             raise RuntimeError("未配置 ANTHROPIC_API_KEY")
         system_parts = [m["content"] for m in messages if m.get("role") == "system"]
         user_msgs = [m for m in messages if m.get("role") != "system"]
-        payload = {"model": self.model, "messages": user_msgs, "max_tokens": 4096}
+        payload = {"model": self.model, "messages": user_msgs,
+                   "max_tokens": int(self._max_tokens or 4096)}
+        if self._temperature is not None:
+            payload["temperature"] = self._temperature
         # L0-2（审查 A2）：原生 tools 接线——Anthropic 格式（此前被忽略）
         if tools:
             payload["tools"] = self._to_anthropic_tools(tools)
+        # 会话历史缓存：system/tools 之外，最后一条消息是增长边界
+        self._with_last_message_cache(payload)
         if system_parts:
             # P1 T2（债 3 接线）：system 段打 cache_control（block 数组）——
             # 稳定前缀命中服务端缓存的唯一路径

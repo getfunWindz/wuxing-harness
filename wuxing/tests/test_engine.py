@@ -36,9 +36,25 @@ def test_result_artifacts_includes_real_deliverables():
 
     out = result_artifacts([_U()])
     paths = [a.path for a in out]
-    assert paths == ["F-1-result.md", "index.html", "src/a.css"]
+    # 2026-12-10 P1：内部报告（kind=result）不再进入用户面产物
+    assert paths == ["index.html", "src/a.css"]
     by_path = {a.path: a for a in out}
     assert by_path["index.html"].producer_unit == "F-1"
+
+
+def test_result_artifacts_excludes_internal_paths():
+    from wuxing.artifacts import result_artifacts
+    from wuxing.protocols import Artifact
+
+    class _U:
+        unit_id = "F-1"
+        artifacts: typing.ClassVar = [
+            Artifact(path="F-1-result.md", kind="result"),
+            Artifact(path=".wuxing/reports/F-1-verdict.md", kind="verdict")]
+        deliverables: typing.ClassVar = [
+            "index.html", "F-1-result.md", ".wuxing/reports/F-1-verdict.md"]
+
+    assert [a.path for a in result_artifacts([_U()])] == ["index.html"]
 
 
 def test_result_artifacts_empty_units():
@@ -145,7 +161,9 @@ def test_run_task_archives_reports_end_to_end(tmp_path):
                 "arguments": {"path": "v-verdict.md", "kind": "verdict",
                               "content": "结论：通过"}}])
 
-    eng = Engine(workdir=tmp_path, llm=_Llm(), auto_confirm=True)
+    from wuxing.config import EngineConfig
+    eng = Engine(workdir=tmp_path, llm=_Llm(), auto_confirm=True,
+                 cfg=EngineConfig(speed_tier="normal"))
     result = eng.run_task("写一个输出一的小程序")
     # 核心不变量：契约报告（F-*-plan/result/verdict.md）不得留在根目录
     root_f_reports = [p.name for p in tmp_path.glob("F-*.md")]
